@@ -3,6 +3,8 @@ const path = require('path');
 const crypto = require('crypto');
 const domain = require('../miniprogram/services/practice-domain');
 const { error, requestId } = require('../miniprogram/services/image-domain');
+const { input: photoInput } = require('./vision-adapter');
+const photo = require('../miniprogram/services/photo-domain');
 
 function sourceFields(value) {
   if (!value || !['math', 'chinese'].includes(value.subject)
@@ -23,7 +25,7 @@ function sourceFields(value) {
   return result;
 }
 
-function createService({ adapter, directory }) {
+function createService({ adapter, visionAdapter, directory }) {
   fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, 'tasks.json');
   const tasks = new Map(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []);
@@ -39,35 +41,44 @@ function createService({ adapter, directory }) {
   // A restarted process cannot know whether the provider already charged a request.
   tasks.forEach((task) => {
     if (task.status === 'running') Object.assign(task, { status: 'failed', errorCode: 'AI_TASK_INTERRUPTED',
-      error: '本地服务已重启，原任务未完成，请确认后重新生成', updatedAt: Date.now() });
+      error: '本地服务已重启，原任务未完成，请确认后重试', updatedAt: Date.now() });
   });
   persist();
 
-  async function create(data) {
+  async function create(data, type = 'generation') {
     const id = requestId(data.requestId);
-    const source = sourceFields(data.source);
-    const options = domain.generationOptions(data);
+    const source = type === 'ocr' ? photoInput(data) : sourceFields(data.source);
+    const options = type === 'ocr' ? {} : domain.generationOptions(data);
+    const selected = type === 'ocr' ? visionAdapter : adapter;
+    const key = type === 'ocr' ? `ocr:${id}` : id;
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ source, options })).digest('hex');
-    const previous = tasks.get(id);
+    const previous = tasks.get(key);
     if (previous) {
       if (previous.fingerprint !== fingerprint) throw error('CONFLICT', '请求编号已用于其他出题内容');
       return publicTask(previous);
     }
-    if (!adapter.status().ready) throw error('AI_NOT_CONFIGURED', '请先填写电脑端 AI 配置并重启本地服务');
-    const task = { requestId: id, fingerprint, type: 'generation', provider: adapter.provider(),
+    if (!selected || !selected.status().ready) {
+      if (type === 'ocr') throw error('OCR_NOT_CONFIGURED', '请检查电脑端 OCR 配置；阿里识别需填写 ALIYUN_OCR_APPCODE，保存后重启服务');
+      throw error('AI_NOT_CONFIGURED', '请先填写电脑端 AI 配置并重启本地服务');
+    }
+    const task = { requestId: id, fingerprint, type, provider: selected.status().provider,
       status: 'running', createdAt: Date.now(), updatedAt: Date.now() };
-    tasks.set(id, task);
-    try { persist(); } catch (failure) { tasks.delete(id); throw failure; }
+    tasks.set(key, task);
+    try { persist(); } catch (failure) { tasks.delete(key); throw failure; }
     try {
-      const output = await adapter.generate(source, options);
-      Object.assign(task, { questions: domain.validateOutput(output, source, options), status: 'completed', updatedAt: Date.now() });
+      if (type === 'ocr') task.result = photo.result(await selected.recognize(source));
+      else task.questions = domain.validateOutput(await selected.generate(source, options), source, options);
+      Object.assign(task, { status: 'completed', updatedAt: Date.now() });
       persist();
     } catch (failure) {
       delete task.questions;
+      delete task.result;
       const allowed = ['AI_NOT_CONFIGURED', 'AI_AUTH_FAILED', 'AI_RATE_LIMITED', 'AI_CONFIG_ERROR',
-        'AI_PROVIDER_FAILED', 'AI_TIMEOUT', 'INVALID_AI_OUTPUT', 'UNSUPPORTED_GENERATION'];
+        'AI_PROVIDER_FAILED', 'AI_TIMEOUT', 'INVALID_AI_OUTPUT', 'UNSUPPORTED_GENERATION', 'OCR_EMPTY', 'OCR_TOO_LONG', 'FILE_INVALID',
+        'OCR_NOT_CONFIGURED', 'OCR_AUTH_FAILED', 'OCR_RATE_LIMITED', 'PROVIDER_TIMEOUT', 'PROVIDER_FAILED'];
       Object.assign(task, { status: 'failed', errorCode: allowed.includes(failure.code) ? failure.code : 'AI_PROVIDER_FAILED',
-        error: allowed.includes(failure.code) ? failure.message : '本地出题失败，请检查服务后重试', updatedAt: Date.now() });
+        error: allowed.includes(failure.code) ? failure.message
+          : type === 'ocr' ? '本地识别失败，请检查服务后重试' : '本地出题失败，请检查服务后重试', updatedAt: Date.now() });
       persist();
     }
     return publicTask(task);
@@ -76,9 +87,12 @@ function createService({ adapter, directory }) {
   return {
     async call(action, data = {}) {
       if (action === 'generation.config') return adapter.status();
+      if (action === 'ocr.config') return visionAdapter ? visionAdapter.status() : { ready: false, provider: 'unconfigured' };
       if (action === 'generation.create') return create(data);
-      if (action === 'task.get' && data.type === 'generation') {
-        const task = tasks.get(requestId(data.requestId));
+      if (action === 'ocr.recognize') return create(data, 'ocr');
+      if (action === 'task.get' && ['generation', 'ocr'].includes(data.type)) {
+        const id = requestId(data.requestId);
+        const task = tasks.get(data.type === 'ocr' ? `ocr:${id}` : id);
         if (!task) throw error('NOT_FOUND', '任务不存在');
         return publicTask(task);
       }

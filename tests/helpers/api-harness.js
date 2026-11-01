@@ -126,7 +126,7 @@ function createBackend(mode, options = {}) {
   const context = vm.createContext({ Date: Clock, Math, Promise, Buffer, console: { error() {} },
     getApp: () => ({ globalData: { cloudEnabled: false } }),
     wx: { getStorageSync: (key) => clone(memory.get(key)), setStorageSync: (key, value) => memory.set(key, clone(value)),
-      request: options.request }
+      request: options.request, getFileSystemManager: () => options.fileSystem }
   });
   const cache = new Map();
   function load(file) {

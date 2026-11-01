@@ -66,6 +66,7 @@ function harness({ root = 'http://usr', bytes = png, size = bytes.length, cloud 
       if (id === './api') return api;
       if (id === './image-domain') return rules;
       if (id === '../utils/storage') return { makeId: () => `image_${++sequence}` };
+      if (id === '../config/env') return { localAiBaseUrl: '' };
       throw new Error(id);
     }
   });

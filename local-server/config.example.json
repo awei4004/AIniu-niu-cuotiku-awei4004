@@ -1,4 +1,8 @@
 {
+  "OCR_PROVIDER": "aliyun-market",
+  "ALIYUN_OCR_APPCODE": "",
+  "ALIYUN_OCR_TIMEOUT_MS": "20000",
+  "ALIYUN_OCR_ROTATE": false,
   "AI_PROVIDER": "openai-compatible",
   "AI_BASE_URL": "",
   "AI_MODEL": "",
@@ -7,5 +11,8 @@
   "AI_MAX_TOKENS": "4096",
   "AI_TOKEN_PARAMETER": "max_tokens",
   "AI_RESPONSE_FORMAT": "json_object",
+  "VISION_MODEL": "",
+  "VISION_BASE_URL": "",
+  "VISION_API_KEY": "",
   "LOCAL_AI_PORT": "8787"
 }

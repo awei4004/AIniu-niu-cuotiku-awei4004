@@ -1,6 +1,7 @@
 const api = require('./api');
 const rules = require('./image-domain');
 const storage = require('../utils/storage');
+const config = require('../config/env');
 
 function cloudEnabled() {
   try { return Boolean(getApp().globalData.cloudEnabled && wx.cloud); } catch (error) { return false; }
@@ -56,4 +57,4 @@ async function upload(selection, { requestId, state, onProgress = () => {} }) {
   return file;
 }
 
-module.exports = { choose, upload, cloudEnabled };
+module.exports = { choose, upload, cloudEnabled, localAiEnabled: () => Boolean(!cloudEnabled() && config.localAiBaseUrl) };

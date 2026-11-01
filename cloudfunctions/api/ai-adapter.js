@@ -97,7 +97,37 @@ function messages(source, options) {
   ];
 }
 
+function createJsonClient({ env = process.env, send = createTransport() } = {}) {
+  return {
+    status() {
+      const { provider, ready } = configuration(env);
+      return { provider, ready };
+    },
+    async complete(inputMessages) {
+      const config = configuration(env);
+      if (!config.ready || config.provider === 'demo') throw error('AI_NOT_CONFIGURED', '尚未正确配置 AI，请设置服务地址、模型和密钥');
+      const payload = { model: config.model, messages: inputMessages, stream: false,
+        [config.tokenParameter]: config.maxTokens };
+      if (config.format === 'json_object') payload.response_format = { type: 'json_object' };
+      const body = JSON.stringify(payload);
+      const response = await send({ url: config.url, timeoutMs: config.timeoutMs, body,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.key}`,
+          'Content-Length': Buffer.byteLength(body) } });
+      const choice = response && response.choices && response.choices[0];
+      if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal
+        || typeof choice.message.content !== 'string') {
+        throw error('INVALID_AI_OUTPUT', 'AI 未返回完整内容，可能达到输出上限或拒绝处理，请调整配置或输入');
+      }
+      try {
+        const content = choice.message.content.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+        return JSON.parse(content);
+      } catch (ignored) { throw error('INVALID_AI_OUTPUT', 'AI 返回内容不是有效 JSON，请重试'); }
+    }
+  };
+}
+
 function createAdapter({ env = process.env, send = createTransport() } = {}) {
+  const client = createJsonClient({ env, send });
   return {
     provider: () => configuration(env).provider,
     status() {
@@ -108,23 +138,7 @@ function createAdapter({ env = process.env, send = createTransport() } = {}) {
       const config = configuration(env);
       if (!config.ready) throw error('AI_NOT_CONFIGURED', '尚未正确配置 AI，请设置服务地址、模型和密钥');
       if (config.provider === 'demo') return domain.demoGenerate(source, options);
-      const payload = { model: config.model, messages: messages(source, options), stream: false,
-        [config.tokenParameter]: config.maxTokens };
-      if (config.format === 'json_object') payload.response_format = { type: 'json_object' };
-      const body = JSON.stringify(payload);
-      const response = await send({ url: config.url, timeoutMs: config.timeoutMs, body,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.key}`,
-          'Content-Length': Buffer.byteLength(body) } });
-      const choice = response && response.choices && response.choices[0];
-      if (!choice || choice.finish_reason !== 'stop' || !choice.message || choice.message.refusal
-        || typeof choice.message.content !== 'string') {
-        throw error('INVALID_AI_OUTPUT', 'AI 未返回完整题目，可能达到输出上限或拒绝生成，请调整配置或原题');
-      }
-      let output;
-      try {
-        const content = choice.message.content.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
-        output = JSON.parse(content);
-      } catch (ignored) { throw error('INVALID_AI_OUTPUT', 'AI 题目不是有效 JSON，请重试'); }
+      const output = await client.complete(messages(source, options));
       if (!output || !Array.isArray(output.questions)) throw error('INVALID_AI_OUTPUT', 'AI 返回内容缺少题目列表');
       const numeric = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
       output.questions = output.questions.map((item) => {
@@ -141,4 +155,4 @@ function createAdapter({ env = process.env, send = createTransport() } = {}) {
   };
 }
 
-module.exports = Object.assign(createAdapter(), { createAdapter, createTransport });
+module.exports = Object.assign(createAdapter(), { createAdapter, createTransport, createJsonClient });

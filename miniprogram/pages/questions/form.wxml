@@ -9,12 +9,12 @@
   <view class="surface form-card" wx:if="{{!loading}}">
     <text class="form-section-title">基本信息</text>
     <text class="form-label">学生</text>
-    <picker mode="selector" range="{{studentLabels}}" value="{{studentIndex}}" bindchange="onStudentChange">
+    <picker mode="selector" range="{{studentLabels}}" value="{{studentIndex}}" disabled="{{ocrBusy || ocrUncertain}}" bindchange="onStudentChange">
       <view class="picker-input"><text>{{studentLabels[studentIndex] || '请选择学生'}}</text><text class="picker-arrow">⌄</text></view>
     </picker>
 
     <text class="form-label">学科</text>
-    <picker mode="selector" range="{{subjectOptions}}" range-key="label" value="{{subjectIndex}}" bindchange="onSubjectChange">
+    <picker mode="selector" range="{{subjectOptions}}" range-key="label" value="{{subjectIndex}}" disabled="{{ocrBusy || ocrUncertain}}" bindchange="onSubjectChange">
       <view class="picker-input"><text>{{subjectOptions[subjectIndex].label}}</text><text class="picker-arrow">⌄</text></view>
     </picker>
 
@@ -33,15 +33,36 @@
       <view class="image-actions" wx:if="{{sourceFileId || uploadPending}}">
         <button wx:if="{{uploadPending && !imageBusy}}" class="secondary-button image-command" bindtap="retryUpload" disabled="{{saving}}">重试上传</button>
         <button wx:if="{{sourceFileId && imageError}}" class="secondary-button image-command" bindtap="retryImage" disabled="{{imageBusy || saving}}">重新加载原图</button>
-        <button wx:if="{{sourceFileId}}" class="primary-button image-command" loading="{{ocrBusy}}" disabled="{{ocrBusy || imageBusy || saving}}" bindtap="recognizeImage">{{ocrUncertain ? '查询识别任务' : cloudMode ? '识别文字' : '演示识别'}}</button>
+        <button wx:if="{{sourceFileId}}" class="primary-button image-command" loading="{{ocrBusy}}" disabled="{{ocrBusy || imageBusy || saving || !students.length}}" bindtap="recognizeImage">{{ocrUncertain ? '查询识别任务' : photoAiMode ? '识别题目与分类' : cloudMode ? '识别文字' : '演示识别'}}</button>
         <button class="danger-button image-command" bindtap="removeImage" disabled="{{imageBusy || ocrBusy || ocrUncertain || saving}}">移除原图</button>
       </view>
       <text class="ocr-status" wx:if="{{ocrStatus}}">{{ocrStatus}}</text>
       <text class="error-text" wx:if="{{ocrError}}">{{ocrError}}</text>
       <view class="ocr-candidate" wx:if="{{candidateTaskId}}">
+        <text class="ocr-status" wx:if="{{ocrWarning}}">{{ocrWarning}}</text>
         <text class="form-label">识别文本校对</text>
         <textarea class="textarea-input question-textarea" maxlength="5000" value="{{ocrText}}" bindinput="changeOcrText" />
-        <button class="secondary-button apply-button" bindtap="applyOcr" disabled="{{ocrBusy || saving || !ocrText}}">确认校对并填入题目</button>
+        <view wx:if="{{ocrFields}}" class="classification-fields">
+          <view class="form-columns">
+            <view class="form-column">
+              <text class="form-label">识别学科</text>
+              <picker range="{{subjectOptions}}" range-key="label" value="{{candidateSubjectIndex}}" bindchange="changeOcrSubject" disabled="{{ocrBusy || saving}}">
+                <view class="picker-input">{{subjectOptions[candidateSubjectIndex].label}}</view>
+              </picker>
+            </view>
+            <view class="form-column">
+              <text class="form-label">识别题型</text>
+              <picker range="{{questionTypes}}" value="{{candidateTypeIndex}}" bindchange="changeOcrType" disabled="{{ocrBusy || saving}}">
+                <view class="picker-input">{{questionTypes[candidateTypeIndex]}}</view>
+              </picker>
+            </view>
+          </view>
+          <text class="form-label">章节 / 知识范围</text>
+          <input class="text-input" maxlength="100" value="{{ocrFields.chapter}}" data-field="chapter" bindinput="changeOcrField" disabled="{{ocrBusy || saving}}" />
+          <text class="form-label">知识点分类</text>
+          <input class="text-input" maxlength="500" value="{{ocrFields.knowledgePoints}}" data-field="knowledgePoints" bindinput="changeOcrField" disabled="{{ocrBusy || saving}}" />
+        </view>
+        <button class="secondary-button apply-button" bindtap="applyOcr" disabled="{{ocrBusy || saving || ocrUncertain || !ocrText}}">{{ocrFields ? '确认并填入题目与分类' : '确认校对并填入题目'}}</button>
       </view>
     </view>
 
@@ -73,7 +94,7 @@
     <textarea class="textarea-input" maxlength="3000" placeholder="记录正确答案或参考答案" value="{{correctAnswer}}" data-field="correctAnswer" bindinput="onInput" />
     <text class="form-label">错误原因</text>
     <textarea class="textarea-input" maxlength="1000" placeholder="例如：进位时漏加" value="{{errorReason}}" data-field="errorReason" bindinput="onInput" />
-    <text class="form-label">知识点</text>
+    <text class="form-label">知识点分类</text>
     <input class="text-input" maxlength="500" placeholder="多个知识点可用顿号分隔" value="{{knowledgePoints}}" data-field="knowledgePoints" bindinput="onInput" />
     <text class="form-label">解析</text>
     <textarea class="textarea-input" maxlength="5000" placeholder="补充解题过程或讲解" value="{{analysis}}" data-field="analysis" bindinput="onInput" />

@@ -18,6 +18,9 @@ const MASTERY_OPTIONS = [
   { value: 'familiar', label: '较熟悉' },
   { value: 'mastered', label: '已掌握' }
 ];
+const OCR_TERMINAL_CODES = ['FILE_INVALID', 'NOT_FOUND', 'VALIDATION_ERROR', 'CONFLICT',
+  'AI_NOT_CONFIGURED', 'OCR_NOT_CONFIGURED', 'INVALID_AI_OUTPUT', 'OCR_EMPTY', 'OCR_TOO_LONG',
+  'OCR_AUTH_FAILED', 'OCR_RATE_LIMITED', 'FORBIDDEN'];
 
 Page({
   data: {
@@ -45,6 +48,7 @@ Page({
     loading: true,
     saving: false,
     cloudMode: false, sourceFileId: '', imageUrl: '', imageError: '', imageBusy: false,
+    photoAiMode: false, ocrFields: null, ocrWarning: '', candidateSubjectIndex: 0, candidateTypeIndex: 0,
     uploadProgress: 0, uploadPending: false, ocrBusy: false, ocrUncertain: false,
     ocrStatus: '', ocrError: '', ocrText: '', candidateTaskId: '', candidateProvider: '',
     ocrTaskId: '', ocrReviewed: false, questionVersion: 1
@@ -53,7 +57,8 @@ Page({
   onLoad(options) {
     this.saveRequestId = storage.makeId('question');
     this.setData({ questionId: options.id || '', isEditing: Boolean(options.id),
-      initialStudentId: options.studentId || '', cloudMode: images.cloudEnabled() });
+      initialStudentId: options.studentId || '', cloudMode: images.cloudEnabled(),
+      photoAiMode: Boolean(images.localAiEnabled && images.localAiEnabled()) });
     this.loadForm(options.id || '', options.studentId || '');
   },
 
@@ -89,6 +94,7 @@ Page({
   },
 
   onStudentChange(event) {
+    if (this.data.ocrBusy || this.data.ocrUncertain) return;
     this.setData({ studentIndex: Number(event.detail.value), formError: '' });
   },
 
@@ -104,7 +110,7 @@ Page({
       this.pendingImage = { selection, requestId: storage.makeId('upload'), state: {} };
       this.ocrRequest = null;
       this.setData({ imageUrl: selection.path, sourceFileId: '', uploadPending: true,
-        ocrText: '', candidateTaskId: '', ocrTaskId: '', ocrReviewed: false, ocrStatus: '', ocrError: '' });
+        ocrText: '', ocrFields: null, ocrWarning: '', candidateTaskId: '', ocrTaskId: '', ocrReviewed: false, ocrStatus: '', ocrError: '' });
       return this.uploadImage();
     }).catch((error) => {
       if (!/cancel/.test(error.errMsg || '')) this.setData({ imageError: error.message || error.errMsg || '无法选择图片，请检查相册或相机权限' });
@@ -165,7 +171,7 @@ Page({
       this.pendingImage = null;
       this.ocrRequest = null;
       this.setData({ sourceFileId: '', imageUrl: '', imageError: '', uploadPending: false,
-        ocrTaskId: '', ocrReviewed: false, ocrText: '', candidateTaskId: '', ocrError: '', ocrStatus: '' });
+        ocrTaskId: '', ocrReviewed: false, ocrText: '', ocrFields: null, ocrWarning: '', candidateTaskId: '', ocrError: '', ocrStatus: '' });
     } });
   },
 
@@ -174,20 +180,18 @@ Page({
     if (this.data.ocrUncertain) { this.recoverOcr(); return; }
     const start = () => {
       this.ocrRequest = { fileId: this.data.sourceFileId, subject: SUBJECT_OPTIONS[this.data.subjectIndex].value,
-        requestId: storage.makeId('ocr') };
+        grade: (this.data.students[this.data.studentIndex] || {}).grade, requestId: storage.makeId('ocr') };
       wx.setStorageSync(`ocr_recovery_${this.data.sourceFileId}`, this.ocrRequest);
-      this.setData({ ocrBusy: true, ocrError: '', ocrStatus: '正在识别' });
-      api.call('ocr.recognize', this.ocrRequest).then((task) => this.acceptTask(task)).catch((error) => {
-        if (['FILE_INVALID', 'NOT_FOUND', 'VALIDATION_ERROR', 'CONFLICT'].includes(error.code)) {
-          this.setData({ ocrUncertain: false, ocrError: error.message, ocrStatus: '识别失败' });
-        } else {
-          this.setData({ ocrUncertain: true, ocrError: '请求结果尚未确认，请查询原任务；仍可手动保存', ocrStatus: '等待查询' });
-        }
-      }).finally(() => this.setData({ ocrBusy: false }));
+      this.setData({ ocrBusy: true, ocrError: '', ocrStatus: '正在识别',
+        ocrText: '', ocrFields: null, ocrWarning: '', candidateTaskId: '' });
+      api.call('ocr.recognize', this.ocrRequest).then((task) => this.acceptTask(task))
+        .catch((error) => this.ocrFailure(error)).finally(() => this.setData({ ocrBusy: false }));
     };
-    if (this.data.cloudMode) {
+    if (this.data.cloudMode || this.data.photoAiMode) {
       this.setData({ ocrBusy: true });
-      wx.showModal({ title: '图片文字识别', content: '原图将提交至腾讯云文字识别服务。请确认图片可用于识别。',
+      wx.showModal({ title: '图片文字识别', content: this.data.photoAiMode
+        ? '原图将通过电脑端发送至配置的识别服务；识别文字将交给 AI 分析知识点。确认继续？'
+        : '原图将提交至腾讯云文字识别服务。请确认图片可用于识别。',
         success: (result) => { if (result.confirm) start(); else this.setData({ ocrBusy: false }); },
         fail: () => this.setData({ ocrBusy: false }) });
     }
@@ -197,21 +201,38 @@ Page({
   recoverOcr() {
     if (!this.ocrRequest || this.data.ocrBusy) return;
     this.setData({ ocrBusy: true, ocrError: '' });
-    api.call('task.get', { requestId: this.ocrRequest.requestId }).then((task) => this.acceptTask(task)).catch((error) => {
+    api.call('task.get', { type: 'ocr', requestId: this.ocrRequest.requestId }).then((task) => this.acceptTask(task)).catch((error) => {
       if (error.code === 'NOT_FOUND') {
         // Reuse the original identifier even if the initial request arrives after this query.
         return api.call('ocr.recognize', this.ocrRequest).then((task) => this.acceptTask(task))
-          .catch(() => this.setData({ ocrUncertain: true, ocrError: '原任务尚未恢复，请稍后再查；仍可手动保存' }));
+          .catch((failure) => this.ocrFailure(failure));
       }
-      else this.setData({ ocrUncertain: true, ocrError: error.message || '查询失败，请稍后再查' });
+      else this.ocrFailure(error);
     }).finally(() => this.setData({ ocrBusy: false }));
+  },
+
+  ocrFailure(error) {
+    const message = error.message || error.errMsg || '识别请求失败';
+    if (OCR_TERMINAL_CODES.includes(error.code)) {
+      wx.removeStorageSync(`ocr_recovery_${this.data.sourceFileId}`);
+      this.setData({ ocrUncertain: false, ocrStatus: '识别失败', ocrError: message });
+      return;
+    }
+    this.setData({ ocrUncertain: true, ocrStatus: '等待查询',
+      ocrError: `${message}。原任务结果尚未确认，请恢复连接后查询原任务；仍可手动保存` });
   },
 
   acceptTask(task) {
     if (task.status === 'completed') {
+      wx.removeStorageSync(`ocr_recovery_${this.data.sourceFileId}`);
+      const fields = task.result.fields || null;
       this.setData({ ocrUncertain: false, ocrStatus: task.result.provider === 'demo' ? '演示结果（非图片识别）' : '识别完成 · 待校对',
-        ocrText: task.result.text, candidateTaskId: task._id, candidateProvider: task.result.provider, ocrError: '' });
+        ocrText: task.result.text, ocrFields: fields, ocrWarning: task.result.warning || '', candidateTaskId: task._id,
+        candidateSubjectIndex: fields ? Math.max(0, SUBJECT_OPTIONS.findIndex((item) => item.value === fields.subject)) : 0,
+        candidateTypeIndex: fields ? Math.max(0, this.data.questionTypes.indexOf(fields.questionType)) : 0,
+        candidateProvider: task.result.provider, ocrError: '' });
     } else if (task.status === 'failed') {
+      wx.removeStorageSync(`ocr_recovery_${this.data.sourceFileId}`);
       this.setData({ ocrUncertain: false, ocrStatus: '识别失败', ocrError: task.error });
     } else {
       this.setData({ ocrUncertain: true, ocrStatus: '识别进行中', ocrError: '任务仍在运行，请稍后查询' });
@@ -220,12 +241,44 @@ Page({
 
   changeOcrText(event) { this.setData({ ocrText: event.detail.value }); },
 
+  changeOcrField(event) {
+    const field = event.currentTarget.dataset.field;
+    if (!this.data.ocrFields || !['chapter', 'knowledgePoints'].includes(field)) return;
+    this.setData({ ocrFields: Object.assign({}, this.data.ocrFields, { [field]: event.detail.value }) });
+  },
+
+  changeOcrSubject(event) {
+    const index = Number(event.detail.value);
+    if (!this.data.ocrFields || !SUBJECT_OPTIONS[index]) return;
+    this.setData({ candidateSubjectIndex: index,
+      ocrFields: Object.assign({}, this.data.ocrFields, { subject: SUBJECT_OPTIONS[index].value }) });
+  },
+
+  changeOcrType(event) {
+    const index = Number(event.detail.value);
+    if (!this.data.ocrFields || !this.data.questionTypes[index]) return;
+    this.setData({ candidateTypeIndex: index,
+      ocrFields: Object.assign({}, this.data.ocrFields, { questionType: index ? this.data.questionTypes[index] : '' }) });
+  },
+
   applyOcr() {
     if (!this.data.ocrText.trim() || this.data.ocrBusy || this.data.saving) return;
-    const apply = () => this.setData({ questionText: this.data.ocrText,
-      ocrTaskId: this.data.candidateTaskId, ocrReviewed: true, ocrStatus: '已校对并填入题目' });
-    if (this.data.questionText.trim() && this.data.questionText !== this.data.ocrText) {
-      wx.showModal({ title: '替换题目内容', content: '题目已有文字，确认用校对后的识别文本替换？', success: (result) => { if (result.confirm) apply(); } });
+    if (this.data.ocrUncertain || !this.data.candidateTaskId) return;
+    const fields = this.data.ocrFields;
+    const changes = { questionText: this.data.ocrText, ocrTaskId: this.data.candidateTaskId,
+      ocrReviewed: true, ocrStatus: fields ? '已校对并填入题目和分类' : '已校对并填入题目' };
+    if (fields) Object.assign(changes, {
+      subjectIndex: this.data.candidateSubjectIndex, questionTypeIndex: this.data.candidateTypeIndex,
+      chapter: fields.chapter, knowledgePoints: fields.knowledgePoints
+    });
+    const apply = () => this.setData(changes);
+    const overwrites = ['questionText', 'chapter', 'knowledgePoints'].some((key) =>
+      changes[key] !== undefined && this.data[key].trim() && changes[key] !== this.data[key])
+      || fields && (changes.subjectIndex !== this.data.subjectIndex
+        || this.data.questionTypeIndex > 0 && changes.questionTypeIndex !== this.data.questionTypeIndex);
+    if (overwrites) {
+      wx.showModal({ title: '替换已有内容', content: fields ? '确认用校对后的题目和知识点分类替换表单中的对应内容？'
+        : '题目已有文字，确认用校对后的识别文本替换？', success: (result) => { if (result.confirm) apply(); } });
     } else apply();
   },
 

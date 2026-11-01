@@ -2,22 +2,7 @@ const storage = require('../utils/storage');
 const config = require('../config/env');
 const domain = require('./practice-domain');
 const { error, requestId: validateRequestId } = require('./image-domain');
-
-function request(baseUrl, action, data = {}) {
-  return new Promise((resolve, reject) => {
-    wx.request({ url: `${baseUrl.replace(/\/$/, '')}/api`, method: 'POST', data: { action, data },
-      header: { 'content-type': 'application/json' }, timeout: 75000,
-      success(response) {
-        const body = response.data;
-        if (body && body.ok === false && body.error) {
-          reject(error(body.error.code, body.error.message));
-        } else if (response.statusCode === 200 && body && body.ok === true && body.data) resolve(body.data);
-        else reject(error('LOCAL_AI_UNREACHABLE', '本地 AI 服务响应异常，请检查电脑端服务'));
-      },
-      fail() { reject(error('LOCAL_AI_UNREACHABLE', '无法连接本地 AI 服务，请确认电脑端服务已启动及开发工具网络设置')); }
-    });
-  });
-}
+const { request } = require('./local-http');
 
 function findTask(user, data) {
   return storage.getTasks().find((item) => item.ownerId === user._id && item.type === 'generation'

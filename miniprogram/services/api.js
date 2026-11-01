@@ -4,6 +4,7 @@ const images = require('./image-local');
 const imageRules = require('./image-domain');
 const exportsService = require('./export-local');
 const localAi = require('./generation-local-ai');
+const localPhoto = require('./photo-local-ai');
 
 function getAppState() {
   try {
@@ -38,6 +39,10 @@ function call(action, data = {}) {
 
 function localCall(action, data) {
   const user = storage.ensureUser();
+  if (action === 'ocr.config') return localPhoto.enabled() ? localPhoto.status() : { provider: 'demo', ready: true };
+  if (action === 'ocr.recognize' && localPhoto.enabled()) return localPhoto.recognize(user, data);
+  if (action === 'task.get' && (!data.type || data.type === 'ocr')
+    && (localPhoto.findTask(user, data) || {}).backend === 'local-http') return localPhoto.getTask(user, data);
   if (action === 'generation.config' && localAi.enabled()) return localAi.status();
   if (action === 'generation.create' && localAi.enabled()) return localAi.create(user, data);
   if (action === 'task.get' && data.type === 'generation'

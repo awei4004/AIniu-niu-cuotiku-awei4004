@@ -4,8 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function page(name, api, images = {}) {
+function page(name, api, images = {}, confirm = true) {
   let definition;
+  const memory = new Map();
+  const modals = [];
   const context = {
     require(id) {
       if (id.endsWith('/api')) return api;
@@ -14,14 +16,147 @@ function page(name, api, images = {}) {
       throw new Error(id);
     },
     Page(value) { definition = value; },
-    wx: { showModal: ({ success }) => success({ confirm: true }) }
+    wx: { showModal: (options) => { modals.push(options); options.success({ confirm }); },
+      getStorageSync: (key) => memory.get(key), setStorageSync: (key, value) => memory.set(key, value),
+      removeStorageSync: (key) => memory.delete(key) }
   };
   vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, `../miniprogram/pages/questions/${name}.js`), 'utf8'), context);
-  return Object.assign({}, definition, { data: structuredClone(definition.data),
+  return Object.assign({}, definition, { data: structuredClone(definition.data), memory, modals,
     setData(patch) { Object.assign(this.data, patch); } });
 }
 const errorEvent = (src) => ({ currentTarget: { dataset: { src } } });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+const photoResult = { _id: 'ocr_photo_task', status: 'completed', result: { provider: 'openai-compatible',
+  text: '23 × 14 =', fields: { subject: 'math', questionType: '计算题', chapter: '两位数乘法', knowledgePoints: '乘法进位' } } };
+
+test('image form: editable photo classification fills matching fields while preserving answers and analysis', () => {
+  const form = page('form', {});
+  form.setData({ sourceFileId: 'photo-file', studentAnswer: '332', correctAnswer: '322',
+    errorReason: '漏进位', analysis: '已有讲解' });
+  form.acceptTask(photoResult);
+  assert.equal(form.data.questionText, '');
+  assert.equal(form.data.knowledgePoints, '');
+  assert.equal(form.data.candidateSubjectIndex, 1);
+  form.changeOcrField({ currentTarget: { dataset: { field: 'knowledgePoints' } }, detail: { value: '笔算乘法、进位' } });
+  form.changeOcrText({ detail: { value: '23 × 14 =（用竖式计算）' } });
+  form.applyOcr();
+  assert.equal(form.data.questionText, '23 × 14 =（用竖式计算）');
+  assert.equal(form.data.knowledgePoints, '笔算乘法、进位');
+  assert.equal(form.data.chapter, '两位数乘法');
+  assert.equal(form.data.subjectIndex, 1);
+  assert.equal(form.data.questionTypes[form.data.questionTypeIndex], '计算题');
+  assert.equal(form.data.ocrTaskId, 'ocr_photo_task');
+  assert.equal(form.data.ocrReviewed, true);
+  assert.equal(form.data.studentAnswer, '332');
+  assert.equal(form.data.correctAnswer, '322');
+  assert.equal(form.data.errorReason, '漏进位');
+  assert.equal(form.data.analysis, '已有讲解');
+});
+
+test('image form: cancelling classification replacement preserves original content', () => {
+  const form = page('form', {}, {}, false);
+  form.setData({ sourceFileId: 'photo-file', questionText: '原题', knowledgePoints: '手动分类', chapter: '原章节' });
+  form.acceptTask(photoResult);
+  form.applyOcr();
+  assert.equal(form.modals.length, 1);
+  assert.equal(form.data.questionText, '原题');
+  assert.equal(form.data.knowledgePoints, '手动分类');
+  assert.equal(form.data.chapter, '原章节');
+  assert.equal(form.data.ocrReviewed, false);
+});
+
+test('image form: plain OCR still applies text without clearing existing classification', () => {
+  const form = page('form', {});
+  form.setData({ knowledgePoints: '手动分类', chapter: '原章节' });
+  form.acceptTask({ ...photoResult, result: { text: '1 + 2 =', provider: 'tencent' } });
+  form.applyOcr();
+  assert.equal(form.data.questionText, '1 + 2 =');
+  assert.equal(form.data.knowledgePoints, '手动分类');
+  assert.equal(form.data.chapter, '原章节');
+});
+
+test('image form: Aliyun OCR text is usable with a classification warning and preserves manual knowledge points', () => {
+  const form = page('form', {});
+  form.setData({ knowledgePoints: '手动分类', chapter: '原章节' });
+  form.acceptTask({ ...photoResult, result: { text: '23 + 14 =', fields: null,
+    provider: 'aliyun-market', warning: 'AI 分类暂不可用，请手动补充知识点。' } });
+  assert.equal(form.data.ocrWarning, 'AI 分类暂不可用，请手动补充知识点。');
+  assert.equal(form.data.candidateProvider, 'aliyun-market');
+  form.applyOcr();
+  assert.equal(form.data.questionText, '23 + 14 =');
+  assert.equal(form.data.knowledgePoints, '手动分类');
+  assert.equal(form.data.chapter, '原章节');
+  assert.equal(form.data.ocrReviewed, true);
+});
+
+test('image form: local recognition includes selected grade, recovers lost responses, and clears terminal failures', async () => {
+  const requests = [];
+  let online = false;
+  const form = page('form', { call: async (action, data) => {
+    requests.push({ action, data });
+    if (!online) throw Object.assign(new Error('connection lost'), { code: 'LOCAL_AI_UNREACHABLE' });
+    return photoResult;
+  } });
+  form.setData({ sourceFileId: 'photo-file', photoAiMode: true, students: [{ grade: 4 }], ocrFields: photoResult.result.fields });
+  form.recognizeImage();
+  await settle();
+  assert.equal(form.data.ocrUncertain, true);
+  assert.match(form.data.ocrError, /connection lost/);
+  assert.equal(form.data.ocrFields, null);
+  assert.equal(requests[0].data.grade, 4);
+  assert.equal(form.memory.has('ocr_recovery_photo-file'), true);
+  const requestId = requests[0].data.requestId;
+  online = true;
+  form.recoverOcr();
+  await settle();
+  assert.equal(requests[1].action, 'task.get');
+  assert.equal(requests[1].data.type, 'ocr');
+  assert.equal(requests[1].data.requestId, requestId);
+  assert.equal(form.data.ocrUncertain, false);
+  assert.equal(form.memory.has('ocr_recovery_photo-file'), false);
+
+  const unconfigured = page('form', { call: async () => {
+    throw Object.assign(new Error('请配置图片模型'), { code: 'AI_NOT_CONFIGURED' });
+  } });
+  unconfigured.setData({ sourceFileId: 'other-file', photoAiMode: true, students: [{ grade: 3 }] });
+  unconfigured.recognizeImage();
+  await settle();
+  assert.equal(unconfigured.data.ocrUncertain, false);
+  assert.equal(unconfigured.data.ocrError, '请配置图片模型');
+  assert.equal(unconfigured.memory.has('ocr_recovery_other-file'), false);
+});
+
+test('image form: a recovery resend reports terminal errors without trapping the image in pending state', async () => {
+  const form = page('form', { async call(action) {
+    if (action === 'task.get') throw Object.assign(new Error('任务不存在'), { code: 'NOT_FOUND' });
+    throw Object.assign(new Error('请配置阿里 AppCode'), { code: 'OCR_NOT_CONFIGURED' });
+  } });
+  form.setData({ sourceFileId: 'photo-file', ocrUncertain: true });
+  form.ocrRequest = { requestId: 'original-ocr-request', fileId: 'photo-file', subject: 'math', grade: 3 };
+  form.memory.set('ocr_recovery_photo-file', form.ocrRequest);
+  form.recoverOcr();
+  await settle();
+  assert.equal(form.data.ocrError, '请配置阿里 AppCode');
+  assert.equal(form.data.ocrUncertain, false);
+  assert.equal(form.data.ocrBusy, false);
+  assert.equal(form.memory.has('ocr_recovery_photo-file'), false);
+});
+
+test('image form: repeated connection failures keep the same recoverable request and show the cause', async () => {
+  const form = page('form', { async call() {
+    throw Object.assign(new Error('无法连接电脑服务 http://127.0.0.1:8787'), { code: 'LOCAL_AI_UNREACHABLE' });
+  } });
+  form.setData({ sourceFileId: 'photo-file', ocrUncertain: true });
+  form.ocrRequest = { requestId: 'original-ocr-request', fileId: 'photo-file' };
+  form.memory.set('ocr_recovery_photo-file', form.ocrRequest);
+  form.recoverOcr();
+  await settle();
+  assert.match(form.data.ocrError, /127\.0\.0\.1:8787/);
+  assert.equal(form.data.ocrUncertain, true);
+  assert.equal(form.data.ocrBusy, false);
+  assert.equal(form.memory.get('ocr_recovery_photo-file').requestId, 'original-ocr-request');
+});
 
 test('image form: failed rendering retains attachment and permits reloading or removal', async () => {
   const savedPath = 'http://usr/question.png';
