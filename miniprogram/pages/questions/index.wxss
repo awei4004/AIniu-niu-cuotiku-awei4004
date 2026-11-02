@@ -210,3 +210,6 @@
   color: #8a92a1;
   text-align: center;
 }
+.knowledge-filter { display: block; margin-top: 16rpx; }
+.knowledge-filter .filter-control { padding-top: 10rpx; padding-bottom: 10rpx; }
+.knowledge-filter text:first-child { min-width: 0; overflow-wrap: anywhere; }

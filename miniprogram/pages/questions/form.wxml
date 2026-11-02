@@ -95,7 +95,16 @@
     <text class="form-label">错误原因</text>
     <textarea class="textarea-input" maxlength="1000" placeholder="例如：进位时漏加" value="{{errorReason}}" data-field="errorReason" bindinput="onInput" />
     <text class="form-label">知识点分类</text>
-    <input class="text-input" maxlength="500" placeholder="多个知识点可用顿号分隔" value="{{knowledgePoints}}" data-field="knowledgePoints" bindinput="onInput" />
+    <picker range="{{knowledgeOptions}}" range-key="label" value="{{knowledgePickerIndex}}" bindchange="selectKnowledge" disabled="{{saving || ocrBusy || ocrUncertain}}">
+      <view class="picker-input"><text>选择知识点（最多4项）</text><text class="picker-arrow">⌄</text></view>
+    </picker>
+    <view class="knowledge-selection" wx:for="{{selectedKnowledge}}" wx:key="id">
+      <text class="knowledge-name">{{index === 0 ? '主要 · ' : ''}}{{item.name}}</text>
+      <button class="knowledge-remove" data-id="{{item.id}}" bindtap="removeKnowledge" disabled="{{saving || ocrBusy || ocrUncertain}}" aria-label="移除知识点">×</button>
+    </view>
+    <text class="ocr-status">{{knowledgeReviewStatus === 'confirmed' ? '分类已确认' : knowledgeReviewStatus === 'pending' ? '分类待校对' : '待分类'}}</text>
+    <button wx:if="{{knowledgeReviewStatus === 'pending' && knowledgePointIds.length}}" class="secondary-button" bindtap="confirmKnowledge" disabled="{{saving || ocrBusy || ocrUncertain}}">确认知识点分类</button>
+    <input wx:if="{{!knowledgePointIds.length}}" class="text-input" maxlength="500" placeholder="未匹配的知识点描述（可选）" value="{{knowledgePoints}}" data-field="knowledgePoints" bindinput="onInput" />
     <text class="form-label">解析</text>
     <textarea class="textarea-input" maxlength="5000" placeholder="补充解题过程或讲解" value="{{analysis}}" data-field="analysis" bindinput="onInput" />
 

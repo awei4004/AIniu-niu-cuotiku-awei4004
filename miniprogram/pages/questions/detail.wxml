@@ -50,9 +50,10 @@
       <text class="detail-section-title">错误原因</text>
       <text class="detail-content">{{question.errorReason}}</text>
     </view>
-    <view class="detail-section" wx:if="{{question.knowledgePoints}}">
+    <view class="detail-section">
       <text class="detail-section-title">知识点</text>
-      <text class="detail-content">{{question.knowledgePoints}}</text>
+      <text class="detail-content">{{question.knowledgePoints || '待分类'}}</text>
+      <text class="detail-student">{{question.knowledgeReviewStatus === 'confirmed' ? '分类已确认' : question.knowledgeReviewStatus === 'pending' ? '分类待校对' : '待分类'}}</text>
     </view>
     <view class="detail-section" wx:if="{{question.analysis}}">
       <text class="detail-section-title">解析</text>

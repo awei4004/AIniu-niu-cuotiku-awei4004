@@ -5,6 +5,7 @@ const domain = require('../miniprogram/services/practice-domain');
 const { error, requestId } = require('../miniprogram/services/image-domain');
 const { input: photoInput } = require('./vision-adapter');
 const photo = require('../miniprogram/services/photo-domain');
+const knowledge = require('../miniprogram/services/knowledge-domain');
 
 function sourceFields(value) {
   if (!value || !['math', 'chinese'].includes(value.subject)
@@ -22,6 +23,7 @@ function sourceFields(value) {
     }
     result[key] = text;
   });
+  if (value.knowledgePointIds !== undefined) Object.assign(result, knowledge.normalize(value, value.subject, { strict: true }));
   return result;
 }
 

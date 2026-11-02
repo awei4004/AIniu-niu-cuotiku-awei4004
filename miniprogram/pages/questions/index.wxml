@@ -44,6 +44,9 @@
       <input class="search-input" value="{{searchKeyword}}" confirm-type="search" placeholder="搜索题目、章节或知识点" bindinput="onSearchInput" bindconfirm="onSearchConfirm" />
       <text class="clear-filter" bindtap="clearFilters">重置</text>
     </view>
+    <picker class="knowledge-filter" mode="selector" range="{{knowledgeFilters}}" range-key="label" value="{{knowledgePickerIndex}}" bindchange="onKnowledgeChange">
+      <view class="filter-control"><text>{{knowledgeFilters[knowledgePickerIndex].label}}</text><text class="filter-arrow">⌄</text></view>
+    </picker>
   </view>
 
   <view class="section-heading">

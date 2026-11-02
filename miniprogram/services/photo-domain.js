@@ -1,4 +1,5 @@
 const { error } = require('./image-domain');
+const knowledge = require('./knowledge-domain');
 const questionTypes = ['选择题', '填空题', '计算题', '应用题', '阅读题', '作文题', '其他'];
 
 function result(value) {
@@ -21,6 +22,8 @@ function result(value) {
     }
     clean[key] = fields[key].trim();
   });
+  const classified = knowledge.normalize(fields, fields.subject);
+  Object.assign(clean, classified);
   return { text: value.text.trim(), fields: clean, provider, warning };
 }
 

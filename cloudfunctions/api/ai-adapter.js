@@ -78,7 +78,7 @@ function createTransport(request = https.request) {
 function messages(source, options) {
   // Only teaching fields are sent; database identity and file references stay on the server.
   const fields = ['subject', 'grade', 'chapter', 'questionType', 'questionText', 'studentAnswer',
-    'correctAnswer', 'analysis', 'errorReason', 'knowledgePoints'];
+    'correctAnswer', 'analysis', 'errorReason', 'knowledgePoints', 'knowledgePointIds'];
   const teachingSource = {};
   fields.forEach((key) => { if (source[key] !== undefined) teachingSource[key] = source[key]; });
   return [

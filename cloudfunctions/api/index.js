@@ -1,5 +1,6 @@
 const cloud = require('wx-server-sdk');
 const domain = require('./practice-domain');
+const knowledge = require('./knowledge-domain');
 const aiAdapter = require('./ai-adapter');
 const crypto = require('crypto');
 const imageRules = require('./image-domain');
@@ -231,14 +232,17 @@ async function listQuestions(user, data) {
   if (data.studentId) query.studentId = data.studentId;
   if (data.subject) query.subject = data.subject;
   if (data.mastery) query.mastery = data.mastery;
-  const result = await db.collection('wrong_questions')
-    .where(query)
-    .orderBy('createdAt', 'desc')
-    .get();
+  const questions = [];
+  for (let offset = 0; ; offset += 100) {
+    const result = await db.collection('wrong_questions').where(query)
+      .orderBy('createdAt', 'desc').skip(offset).limit(100).get();
+    questions.push(...result.data);
+    if (result.data.length < 100) break;
+  }
   const keyword = String(data.keyword || '').trim().toLowerCase();
-  if (!keyword) return result.data;
-  return result.data.filter((item) => [item.questionText, item.chapter, item.analysis,
-    item.errorReason, item.knowledgePoints].join(' ').toLowerCase().includes(keyword));
+  return questions.filter((item) => knowledge.matches(item, data.knowledgePointId))
+    .filter((item) => !keyword || [item.questionText, item.chapter, item.analysis,
+      item.errorReason, item.knowledgePoints].join(' ').toLowerCase().includes(keyword));
 }
 
 async function updateQuestion(user, data) {
@@ -253,7 +257,7 @@ async function updateQuestion(user, data) {
     }
     const contentChanged = ['studentId', 'subject', 'questionText', 'correctAnswer', 'analysis',
       'knowledgePoints', 'difficulty', 'questionType', 'sourceFileId', 'errorReason', 'studentAnswer',
-      'chapter', 'grade'].some((key) => (latest[key] || '') !== (fields[key] || ''));
+      'chapter', 'grade', 'knowledgePointIds'].some((key) => JSON.stringify(latest[key] || '') !== JSON.stringify(fields[key] || ''));
     const version = (latest.version || 1) + (contentChanged ? 1 : 0);
     await transaction.collection('wrong_questions').doc(current._id).update({
       data: Object.assign({}, fields, { updatedAt: now, version })
@@ -448,7 +452,7 @@ async function validateQuestion(user, data, current = {}) {
     knowledgePoints: String(data.knowledgePoints || '').trim().slice(0, 500),
     difficulty,
     mastery
-  }, await images.questionImage(user, data, current));
+  }, knowledge.normalize(data, subject, { strict: true }), await images.questionImage(user, data, current));
 }
 
 function validateStudent(data) {

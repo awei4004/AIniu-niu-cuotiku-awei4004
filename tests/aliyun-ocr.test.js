@@ -103,7 +103,8 @@ test('Aliyun pipeline classifies OCR text using a text model and never sends the
   } });
   const result = await adapter.recognize(input);
   assert.equal(result.text, '23 + 14 = ___\n45 - 17 = ___');
-  assert.deepEqual(result.fields, fields);
+  assert.deepEqual(result.fields, { ...fields, knowledgePointIds: ['MATH_ADD_TWO_DIGIT', 'MATH_SUB_TWO_DIGIT'],
+    knowledgeReviewStatus: 'pending', knowledgeCatalogVersion: 1 });
   assert.equal(result.provider, 'aliyun-market');
   assert.equal(JSON.parse(aiRequest.body).model, 'text-only-model');
   assert.equal(aiRequest.body.includes('image_url'), false);

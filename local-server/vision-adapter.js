@@ -1,6 +1,7 @@
 const { createJsonClient } = require('../cloudfunctions/api/ai-adapter');
 const photo = require('../miniprogram/services/photo-domain');
 const rules = require('../miniprogram/services/image-domain');
+const knowledge = require('../miniprogram/services/knowledge-domain');
 
 function input(data) {
   const subject = rules.subject(data.subject);
@@ -39,7 +40,8 @@ function createVisionAdapter({ env = process.env, send } = {}) {
           '无法辨认的字用[看不清]表示；没有题目、图片模糊或包含多道独立题目时返回text为空，不擅自合并或选题。',
           '按图片判断学科和题型，结合给定年级归纳章节与1至4个知识点，知识点用顿号分隔。无法确定的分类返回空字符串。',
           '年级仅作参考，不据此猜测教材版本或上下册；知识点必须匹配实际算式，例如5 + 8属于20以内进位加法，不标为10以内加法。',
-          '只返回JSON：{"text":"题目文字","fields":{"subject":"math或chinese","questionType":"选择题、填空题、计算题、应用题、阅读题、作文题或其他","chapter":"章节/知识范围","knowledgePoints":"知识点"}}。',
+          knowledge.prompt(),
+          '只返回JSON：{"text":"题目文字","fields":{"subject":"math或chinese","questionType":"选择题、填空题、计算题、应用题、阅读题、作文题或其他","chapter":"章节/知识范围","knowledgePoints":"知识点","knowledgePointIds":[]}}。',
           'text最多5000字，chapter最多100字，knowledgePoints最多500字。不要输出答案、解析或其他字段。'
         ].join('\n') },
         { role: 'user', content: [

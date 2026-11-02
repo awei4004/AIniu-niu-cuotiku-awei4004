@@ -1,4 +1,5 @@
 const api = require('../../services/api');
+const knowledge = require('../../services/knowledge-domain');
 
 const SUBJECT_OPTIONS = [
   { value: '', label: '全部学科' },
@@ -17,6 +18,8 @@ Page({
     subjectOptions: SUBJECT_OPTIONS,
     subjectPickerIndex: 0,
     searchKeyword: '',
+    knowledgePointId: '', knowledgePickerIndex: 0,
+    knowledgeFilters: [{ id: '', label: '全部知识点' }],
     questions: [],
     totalCount: 0,
     reviewCount: 0,
@@ -60,7 +63,12 @@ Page({
       subject,
       keyword: this.data.searchKeyword
     }).then((questions) => {
-      const visibleQuestions = questions.map((item) => Object.assign({}, item, {
+      const points = knowledge.list(subject);
+      const filters = [{ id: '', label: `全部知识点（${questions.length}）` }]
+        .concat([{ id: '__unclassified', label: `待分类（${questions.filter((item) => !knowledge.normalize(item, item.subject).knowledgePointIds.length).length}）` }])
+        .concat(points.map((point) => ({ id: point.id,
+          label: `${point.name}（${questions.filter((item) => knowledge.matches(item, point.id)).length}）` })));
+      const visibleQuestions = questions.filter((item) => knowledge.matches(item, this.data.knowledgePointId)).map((item) => Object.assign({}, item, {
         subjectLabel: item.subject === 'math' ? '数学' : '语文',
         masteryLabel: getMasteryLabel(item.mastery),
         difficultyLabel: getDifficultyLabel(item.difficulty),
@@ -68,6 +76,8 @@ Page({
       }));
       this.setData({
         questions: visibleQuestions,
+        knowledgeFilters: filters,
+        knowledgePickerIndex: Math.max(0, filters.findIndex((item) => item.id === this.data.knowledgePointId)),
         totalCount: visibleQuestions.length,
         reviewCount: visibleQuestions.filter((item) => item.mastery !== 'mastered').length,
         loading: false
@@ -85,7 +95,12 @@ Page({
   },
 
   onSubjectChange(event) {
-    this.setData({ subjectPickerIndex: Number(event.detail.value) }, () => this.loadQuestions());
+    this.setData({ subjectPickerIndex: Number(event.detail.value), knowledgePointId: '', knowledgePickerIndex: 0 }, () => this.loadQuestions());
+  },
+
+  onKnowledgeChange(event) {
+    const index = Number(event.detail.value);
+    this.setData({ knowledgePointId: this.data.knowledgeFilters[index].id, knowledgePickerIndex: index }, () => this.loadQuestions());
   },
 
   onSearchInput(event) {
@@ -101,6 +116,7 @@ Page({
       selectedStudentId: this.data.currentStudent ? this.data.currentStudent._id : '',
       studentPickerIndex: this.data.currentStudent ? this.data.students.findIndex((item) => item._id === this.data.currentStudent._id) + 1 : 0,
       subjectPickerIndex: 0,
+      knowledgePointId: '', knowledgePickerIndex: 0,
       searchKeyword: ''
     }, () => this.loadQuestions());
   },

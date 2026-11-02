@@ -1,6 +1,7 @@
 const api = require('../../services/api');
 const images = require('../../services/image-client');
 const storage = require('../../utils/storage');
+const knowledge = require('../../services/knowledge-domain');
 
 const SUBJECT_OPTIONS = [
   { value: 'chinese', label: '语文' },
@@ -43,6 +44,8 @@ Page({
     correctAnswer: '',
     errorReason: '',
     knowledgePoints: '',
+    knowledgePointIds: [], knowledgeOptions: knowledge.list('chinese'), knowledgePickerIndex: 0,
+    selectedKnowledge: [], knowledgeReviewStatus: 'unclassified',
     analysis: '',
     formError: '',
     loading: true,
@@ -78,6 +81,7 @@ Page({
       };
       if (question) Object.assign(nextData, questionToForm(question, students));
       this.setData(nextData);
+      this.refreshKnowledge();
       if (nextData.sourceFileId) {
         this.refreshImage();
         this.ocrRequest = wx.getStorageSync(`ocr_recovery_${nextData.sourceFileId}`) || null;
@@ -91,6 +95,9 @@ Page({
   onInput(event) {
     const field = event.currentTarget.dataset.field;
     this.setData({ [field]: event.detail.value, formError: '' });
+    if (field === 'knowledgePoints') {
+      this.setData({ knowledgePointIds: [], selectedKnowledge: [], knowledgeReviewStatus: 'unclassified' });
+    }
   },
 
   onStudentChange(event) {
@@ -100,7 +107,43 @@ Page({
 
   onSubjectChange(event) {
     if (this.data.ocrBusy || this.data.ocrUncertain) return;
-    this.setData({ subjectIndex: Number(event.detail.value), formError: '' });
+    this.setData({ subjectIndex: Number(event.detail.value), formError: '',
+      knowledgePoints: '', knowledgePointIds: [], knowledgeReviewStatus: 'unclassified' });
+    this.refreshKnowledge();
+  },
+
+  refreshKnowledge() {
+    const points = knowledge.list(SUBJECT_OPTIONS[this.data.subjectIndex].value);
+    this.setData({ knowledgeOptions: [{ id: '', label: '选择知识点' }].concat(points.map((point) => Object.assign({}, point,
+      { label: `${point.domain} / ${point.category} / ${point.name}` }))), knowledgePickerIndex: 0,
+    selectedKnowledge: this.data.knowledgePointIds.map((id) => points.find((point) => point.id === id)).filter(Boolean) });
+  },
+
+  selectKnowledge(event) {
+    if (this.data.saving || this.data.ocrBusy || this.data.ocrUncertain) return;
+    const point = this.data.knowledgeOptions[Number(event.detail.value)];
+    if (!point || !point.id || this.data.knowledgePointIds.includes(point.id)) return;
+    if (this.data.knowledgePointIds.length >= 4) {
+      this.setData({ formError: '每道题最多选择4个知识点' }); return;
+    }
+    this.setKnowledge(this.data.knowledgePointIds.concat(point.id));
+  },
+
+  removeKnowledge(event) {
+    if (this.data.saving || this.data.ocrBusy || this.data.ocrUncertain) return;
+    this.setKnowledge(this.data.knowledgePointIds.filter((id) => id !== event.currentTarget.dataset.id));
+  },
+
+  setKnowledge(ids) {
+    const normalized = knowledge.normalize({ knowledgePointIds: ids, knowledgeReviewStatus: 'confirmed' },
+      SUBJECT_OPTIONS[this.data.subjectIndex].value, { strict: true });
+    this.setData(Object.assign({}, normalized, { formError: '' }));
+    this.refreshKnowledge();
+  },
+
+  confirmKnowledge() {
+    if (this.data.saving || this.data.ocrBusy || this.data.ocrUncertain) return;
+    if (this.data.knowledgePointIds.length) this.setData({ knowledgeReviewStatus: 'confirmed' });
   },
 
   choosePhoto(event) {
@@ -244,14 +287,19 @@ Page({
   changeOcrField(event) {
     const field = event.currentTarget.dataset.field;
     if (!this.data.ocrFields || !['chapter', 'knowledgePoints'].includes(field)) return;
-    this.setData({ ocrFields: Object.assign({}, this.data.ocrFields, { [field]: event.detail.value }) });
+    this.setData({ ocrFields: Object.assign({}, this.data.ocrFields, { [field]: event.detail.value },
+      field === 'knowledgePoints' ? { knowledgePointIds: [], knowledgeReviewStatus: 'unclassified' } : {}) });
   },
 
   changeOcrSubject(event) {
     const index = Number(event.detail.value);
     if (!this.data.ocrFields || !SUBJECT_OPTIONS[index]) return;
+    const changed = this.data.ocrFields.subject !== SUBJECT_OPTIONS[index].value;
     this.setData({ candidateSubjectIndex: index,
       ocrFields: Object.assign({}, this.data.ocrFields, { subject: SUBJECT_OPTIONS[index].value }) });
+    if (!changed) return;
+    this.setData({ ocrFields: Object.assign({}, this.data.ocrFields, {
+      knowledgePointIds: [], knowledgeReviewStatus: 'unclassified' }) });
   },
 
   changeOcrType(event) {
@@ -269,9 +317,10 @@ Page({
       ocrReviewed: true, ocrStatus: fields ? '已校对并填入题目和分类' : '已校对并填入题目' };
     if (fields) Object.assign(changes, {
       subjectIndex: this.data.candidateSubjectIndex, questionTypeIndex: this.data.candidateTypeIndex,
-      chapter: fields.chapter, knowledgePoints: fields.knowledgePoints
+      chapter: fields.chapter, knowledgePoints: fields.knowledgePoints,
+      knowledgePointIds: fields.knowledgePointIds || [], knowledgeReviewStatus: fields.knowledgePointIds && fields.knowledgePointIds.length ? 'pending' : 'unclassified'
     });
-    const apply = () => this.setData(changes);
+    const apply = () => { this.setData(changes); this.refreshKnowledge(); };
     const overwrites = ['questionText', 'chapter', 'knowledgePoints'].some((key) =>
       changes[key] !== undefined && this.data[key].trim() && changes[key] !== this.data[key])
       || fields && (changes.subjectIndex !== this.data.subjectIndex
@@ -318,6 +367,7 @@ Page({
       errorReason: this.data.errorReason,
       knowledgePoints: this.data.knowledgePoints,
       analysis: this.data.analysis,
+      knowledgePointIds: this.data.knowledgePointIds, knowledgeReviewStatus: this.data.knowledgeReviewStatus,
       sourceFileId: this.data.sourceFileId, ocrTaskId: this.data.ocrTaskId, ocrReviewed: this.data.ocrReviewed
     };
     const action = this.data.isEditing ? 'question.update' : 'question.create';
@@ -334,6 +384,7 @@ Page({
 });
 
 function questionToForm(question, students) {
+  const classified = knowledge.normalize(question, question.subject);
   const difficultyIndex = Math.max(0, DIFFICULTIES.findIndex((item) => item.value === question.difficulty));
   const masteryIndex = Math.max(0, MASTERY_OPTIONS.findIndex((item) => item.value === question.mastery));
   const questionTypeIndex = Math.max(0, ['不指定'].concat(QUESTION_TYPES).findIndex((item) => item === question.questionType));
@@ -349,6 +400,9 @@ function questionToForm(question, students) {
     correctAnswer: question.correctAnswer || '',
     errorReason: question.errorReason || '',
     knowledgePoints: question.knowledgePoints || '',
+    knowledgePointIds: classified.knowledgePointIds,
+    knowledgeReviewStatus: question.knowledgeReviewStatus === 'confirmed' && classified.knowledgePointIds.length
+      ? 'confirmed' : classified.knowledgeReviewStatus,
     analysis: question.analysis || '',
     sourceFileId: question.sourceFileId || '', ocrTaskId: question.ocrTaskId || '',
     ocrReviewed: question.ocrReviewed === true, questionVersion: question.version || 1

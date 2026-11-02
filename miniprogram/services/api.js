@@ -5,6 +5,7 @@ const imageRules = require('./image-domain');
 const exportsService = require('./export-local');
 const localAi = require('./generation-local-ai');
 const localPhoto = require('./photo-local-ai');
+const knowledge = require('./knowledge-domain');
 
 function getAppState() {
   try {
@@ -162,6 +163,7 @@ function localCall(action, data) {
       .filter((item) => !data.studentId || item.studentId === data.studentId)
       .filter((item) => !data.subject || item.subject === data.subject)
       .filter((item) => !data.mastery || item.mastery === data.mastery)
+      .filter((item) => knowledge.matches(item, data.knowledgePointId))
       .filter((item) => !keyword || [item.questionText, item.chapter, item.analysis, item.errorReason,
         item.knowledgePoints].join(' ').toLowerCase().includes(keyword))
       .sort((left, right) => Number(right.createdAt) - Number(left.createdAt));
@@ -181,7 +183,7 @@ function localCall(action, data) {
     const index = questions.findIndex((item) => item._id === current._id);
     const contentChanged = ['studentId', 'subject', 'questionText', 'correctAnswer', 'analysis',
       'knowledgePoints', 'difficulty', 'questionType', 'sourceFileId', 'errorReason', 'studentAnswer',
-      'chapter', 'grade'].some((key) => (current[key] || '') !== (fields[key] || ''));
+      'chapter', 'grade', 'knowledgePointIds'].some((key) => JSON.stringify(current[key] || '') !== JSON.stringify(fields[key] || ''));
     questions[index] = Object.assign({}, current, fields, {
       updatedAt: Date.now(), version: (current.version || 1) + (contentChanged ? 1 : 0)
     });
@@ -394,7 +396,7 @@ function validateQuestion(data, user, current = {}) {
     knowledgePoints: String(data.knowledgePoints || '').trim().slice(0, 500),
     difficulty,
     mastery
-  }, images.questionImage(user, data, current));
+  }, knowledge.normalize(data, subject, { strict: true }), images.questionImage(user, data, current));
 }
 
 function getOwnedQuestion(questions, user, questionId) {

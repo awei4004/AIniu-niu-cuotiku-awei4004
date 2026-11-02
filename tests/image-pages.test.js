@@ -13,6 +13,7 @@ function page(name, api, images = {}, confirm = true) {
       if (id.endsWith('/api')) return api;
       if (id.endsWith('/image-client')) return images;
       if (id.endsWith('/storage')) return { makeId: () => 'upload_page_test' };
+      if (id.endsWith('/knowledge-domain')) return require('../miniprogram/services/knowledge-domain');
       throw new Error(id);
     },
     Page(value) { definition = value; },
@@ -26,6 +27,59 @@ function page(name, api, images = {}, confirm = true) {
 }
 const errorEvent = (src) => ({ currentTarget: { dataset: { src } } });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('knowledge form: select, remove, confirm and clear when switching subjects', () => {
+  const form = page('form', {});
+  form.setData({ subjectIndex: 1 });
+  form.refreshKnowledge();
+  const index = form.data.knowledgeOptions.findIndex((point) => point.id === 'MATH_ADD_020_CARRY');
+  form.selectKnowledge({ detail: { value: index } });
+  assert.equal(form.data.knowledgePoints, '20以内进位加法');
+  assert.equal(form.data.knowledgeReviewStatus, 'confirmed');
+  form.setData({ knowledgeReviewStatus: 'pending' });
+  form.confirmKnowledge();
+  assert.equal(form.data.knowledgeReviewStatus, 'confirmed');
+  form.removeKnowledge({ currentTarget: { dataset: { id: 'MATH_ADD_020_CARRY' } } });
+  assert.equal(form.data.knowledgePointIds.length, 0);
+  form.selectKnowledge({ detail: { value: index } });
+  form.onSubjectChange({ detail: { value: 0 } });
+  assert.equal(form.data.knowledgePointIds.length, 0);
+  assert.equal(form.data.selectedKnowledge.length, 0);
+  assert.equal(form.data.knowledgePoints, '');
+});
+
+test('knowledge form: applying AI classification requires a separate classification confirmation', () => {
+  const form = page('form', {});
+  form.acceptTask({ _id: 'classified-task', status: 'completed', result: { text: '5 + 8 =',
+    fields: { subject: 'math', questionType: '计算题', chapter: '', knowledgePoints: '20以内进位加法',
+      knowledgePointIds: ['MATH_ADD_020_CARRY'], knowledgeReviewStatus: 'pending' } } });
+  form.applyOcr();
+  assert.equal(form.data.knowledgeReviewStatus, 'pending');
+  assert.equal(form.data.selectedKnowledge[0].id, 'MATH_ADD_020_CARRY');
+  form.confirmKnowledge();
+  assert.equal(form.data.knowledgeReviewStatus, 'confirmed');
+  form.changeOcrField({ currentTarget: { dataset: { field: 'knowledgePoints' } }, detail: { value: '手动描述' } });
+  assert.equal(form.data.ocrFields.knowledgePointIds.length, 0);
+});
+
+test('knowledge list: counts overlap across topics and filtering retains unclassified records', async () => {
+  const questions = [
+    { _id: 'a', subject: 'math', questionText: '5 + 8 =', knowledgePointIds: ['MATH_ADD_020_CARRY'], mastery: 'new' },
+    { _id: 'b', subject: 'math', questionText: '综合题', knowledgePointIds: ['MATH_ADD_020_CARRY', 'MATH_SUB_020_BORROW'], mastery: 'mastered' },
+    { _id: 'c', subject: 'math', questionText: '待整理', knowledgePoints: '未匹配的知识点', mastery: 'new' }
+  ];
+  const list = page('index', { call: async () => questions });
+  await list.loadQuestions();
+  assert.equal(list.data.totalCount, 3);
+  assert.equal(list.data.knowledgeFilters.find((point) => point.id === 'MATH_ADD_020_CARRY').label, '20以内进位加法（2）');
+  list.setData({ knowledgePointId: 'MATH_SUB_020_BORROW' });
+  await list.loadQuestions();
+  assert.equal(list.data.totalCount, 1);
+  assert.equal(list.data.questions[0]._id, 'b');
+  list.setData({ knowledgePointId: '__unclassified' });
+  await list.loadQuestions();
+  assert.equal(list.data.questions[0]._id, 'c');
+});
 
 const photoResult = { _id: 'ocr_photo_task', status: 'completed', result: { provider: 'openai-compatible',
   text: '23 × 14 =', fields: { subject: 'math', questionType: '计算题', chapter: '两位数乘法', knowledgePoints: '乘法进位' } } };

@@ -76,7 +76,7 @@ async function create(user, data) {
   if (task.status === 'running') {
     const teaching = { version: source.version || 1 };
     ['subject', 'grade', 'questionText', 'questionType', 'chapter', 'studentAnswer', 'correctAnswer',
-      'analysis', 'errorReason', 'knowledgePoints'].forEach((key) => { if (source[key] !== undefined) teaching[key] = source[key]; });
+      'analysis', 'errorReason', 'knowledgePoints', 'knowledgePointIds'].forEach((key) => { if (source[key] !== undefined) teaching[key] = source[key]; });
     try {
       const remote = await request(task.serverUrl, 'generation.create', Object.assign({ source: teaching, requestId }, options));
       task = importTask(user, task, remote);
