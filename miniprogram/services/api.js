@@ -6,6 +6,7 @@ const exportsService = require('./export-local');
 const localAi = require('./generation-local-ai');
 const localPhoto = require('./photo-local-ai');
 const knowledge = require('./knowledge-domain');
+const study = require('./study-local');
 
 function getAppState() {
   try {
@@ -38,8 +39,9 @@ function call(action, data = {}) {
   return Promise.resolve().then(() => localCall(action, data));
 }
 
-function localCall(action, data) {
+async function localCall(action, data) {
   const user = storage.ensureUser();
+  if (study.actions.includes(action)) return study.call(action, data, user);
   if (action === 'ocr.config') return localPhoto.enabled() ? localPhoto.status() : { provider: 'demo', ready: true };
   if (action === 'ocr.recognize' && localPhoto.enabled()) return localPhoto.recognize(user, data);
   if (action === 'task.get' && (!data.type || data.type === 'ocr')
@@ -122,7 +124,8 @@ function localCall(action, data) {
     const practiceRelated = storage.getGeneratedQuestions().some((item) => item.ownerId === user._id
       && item.studentId === target._id && item.status !== 'deleted')
       || storage.getPracticeRecords().some((item) => item.ownerId === user._id && item.studentId === target._id);
-    if (related || practiceRelated) throw createError('HAS_RELATED_DATA', '该学生已有错题或复习记录，暂时不能删除');
+    const paperRelated = await study.call('student.studyRelated', { studentId: target._id }, user);
+    if (related || practiceRelated || paperRelated) throw createError('HAS_RELATED_DATA', '该学生已有错题或复习记录，暂时不能删除');
     storage.saveStudents(students.filter((item) => item._id !== target._id));
     if (user.currentStudentId === target._id) {
       const next = students.find((item) => item._id !== target._id);
@@ -132,7 +135,7 @@ function localCall(action, data) {
   }
 
   if (action === 'question.create') {
-    const fields = validateQuestion(data, user);
+    const fields = await validateQuestion(data, user);
     const requestId = data.requestId === undefined ? '' : imageRules.requestId(data.requestId);
     if (requestId) {
       const existing = storage.getQuestions().find((item) => item.ownerId === user._id && item.requestId === requestId);
@@ -176,14 +179,14 @@ function localCall(action, data) {
   if (action === 'question.update') {
     const questions = storage.getQuestions();
     const current = getOwnedQuestion(questions, user, data.questionId);
-    const fields = validateQuestion(data, user, current);
+    const fields = await validateQuestion(data, user, current);
     if (data.expectedVersion !== undefined && data.expectedVersion !== (current.version || 1)) {
       throw createError('CONFLICT', '错题已在其他页面修改，请重新打开后编辑');
     }
     const index = questions.findIndex((item) => item._id === current._id);
     const contentChanged = ['studentId', 'subject', 'questionText', 'correctAnswer', 'analysis',
       'knowledgePoints', 'difficulty', 'questionType', 'sourceFileId', 'errorReason', 'studentAnswer',
-      'chapter', 'grade', 'knowledgePointIds'].some((key) => JSON.stringify(current[key] || '') !== JSON.stringify(fields[key] || ''));
+      'chapter', 'grade', 'knowledgePointIds', 'studyClassification', 'requiresFigure', 'figureIndependentConfirmed'].some((key) => JSON.stringify(current[key] || '') !== JSON.stringify(fields[key] || ''));
     questions[index] = Object.assign({}, current, fields, {
       updatedAt: Date.now(), version: (current.version || 1) + (contentChanged ? 1 : 0)
     });
@@ -363,7 +366,7 @@ function createError(code, message) {
   return error;
 }
 
-function validateQuestion(data, user, current = {}) {
+async function validateQuestion(data, user, current = {}) {
   const studentId = String(data.studentId || '').trim();
   const subject = String(data.subject || '').trim();
   const questionText = String(data.questionText || '').trim();
@@ -396,7 +399,8 @@ function validateQuestion(data, user, current = {}) {
     knowledgePoints: String(data.knowledgePoints || '').trim().slice(0, 500),
     difficulty,
     mastery
-  }, knowledge.normalize(data, subject, { strict: true }), images.questionImage(user, data, current));
+  }, knowledge.normalize(data, subject, { strict: true }),
+  await study.call('classification.validate', Object.assign({}, current, data, { subject }), user), images.questionImage(user, data, current));
 }
 
 function getOwnedQuestion(questions, user, questionId) {

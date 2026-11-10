@@ -8,6 +8,7 @@
     "precheck": "node scripts/sync-domain.js",
     "check": "node scripts/check.js",
     "verify:pdf": "node scripts/verify-pdf.js",
+    "verify:study-pdf": "node scripts/verify-study-pdf.js",
     "verify:ai": "node scripts/verify-ai.js",
     "verify:photo": "node scripts/verify-photo.js",
     "dev:ai": "node local-server/index.js",

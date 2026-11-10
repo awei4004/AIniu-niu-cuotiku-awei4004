@@ -2,6 +2,7 @@ const { createJsonClient } = require('../cloudfunctions/api/ai-adapter');
 const photo = require('../miniprogram/services/photo-domain');
 const rules = require('../miniprogram/services/image-domain');
 const knowledge = require('../miniprogram/services/knowledge-domain');
+const studyAi = require('../miniprogram/services/study-ai');
 
 function input(data) {
   const subject = rules.subject(data.subject);
@@ -16,7 +17,9 @@ function input(data) {
   const bytes = Buffer.from(image.base64, 'base64');
   if (bytes.toString('base64') !== image.base64) throw rules.error('FILE_INVALID', '图片编码不正确');
   rules.checkImage(bytes, fields);
-  return { subject, grade, image: { ...fields, base64: image.base64 } };
+  const teachingContext = studyAi.normalize(data.teachingContext);
+  if (teachingContext && teachingContext.subject !== subject) throw rules.error('VALIDATION_ERROR', '教材与识别学科不一致');
+  return { subject, grade, image: { ...fields, base64: image.base64 }, ...(teachingContext ? { teachingContext } : {}) };
 }
 
 function createVisionAdapter({ env = process.env, send } = {}) {
@@ -29,7 +32,7 @@ function createVisionAdapter({ env = process.env, send } = {}) {
   return {
     status: () => client.status(),
     async recognize(data) {
-      const { subject, grade, image } = input(data);
+      const { subject, grade, image, teachingContext } = input(data);
       const mime = image.format === 'png' ? 'image/png' : 'image/jpeg';
       const output = await client.complete([
         { role: 'system', content: [
@@ -41,15 +44,21 @@ function createVisionAdapter({ env = process.env, send } = {}) {
           '按图片判断学科和题型，结合给定年级归纳章节与1至4个知识点，知识点用顿号分隔。无法确定的分类返回空字符串。',
           '年级仅作参考，不据此猜测教材版本或上下册；知识点必须匹配实际算式，例如5 + 8属于20以内进位加法，不标为10以内加法。',
           knowledge.prompt(),
+          studyAi.prompt,
           '只返回JSON：{"text":"题目文字","fields":{"subject":"math或chinese","questionType":"选择题、填空题、计算题、应用题、阅读题、作文题或其他","chapter":"章节/知识范围","knowledgePoints":"知识点","knowledgePointIds":[]}}。',
           'text最多5000字，chapter最多100字，knowledgePoints最多500字。不要输出答案、解析或其他字段。'
         ].join('\n') },
         { role: 'user', content: [
-          { type: 'text', text: JSON.stringify({ grade, subjectHint: subject }) },
+          { type: 'text', text: JSON.stringify({ grade, subjectHint: subject, teachingContext }) },
           { type: 'image_url', image_url: { url: `data:${mime};base64,${image.base64}` } }
         ] }
       ]);
-      return photo.result(output);
+      const clean = photo.result(output);
+      if (clean.fields) {
+        try { clean.fields.textbookCandidate = clean.fields.subject === subject ? studyAi.candidate(clean.fields.textbookCandidate, teachingContext) : null; }
+        catch (e) { clean.fields.textbookCandidate = null; clean.warning = '教材候选不在核对目录中，已保留识别文字，请人工分类。'; }
+      }
+      return clean;
     }
   };
 }

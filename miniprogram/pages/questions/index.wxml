@@ -26,6 +26,7 @@
   </view>
 
   <view class="filter-panel surface">
+    <button class="secondary-button" bindtap="openDashboard">分类统计与纸上复习</button>
     <view class="filter-row">
       <picker class="filter-picker" mode="selector" range="{{studentPickerLabels}}" value="{{studentPickerIndex}}" bindchange="onStudentFilterChange">
         <view class="filter-control">

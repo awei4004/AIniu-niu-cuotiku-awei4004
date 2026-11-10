@@ -1,5 +1,6 @@
 const storage = require('../utils/storage');
 const rules = require('./export-domain');
+const study = require('./study-local');
 const actions = ['export.create', 'export.retry', 'export.complete', 'export.fail', 'export.list', 'export.access'];
 
 function save(task) {
@@ -16,7 +17,7 @@ function owned(user, data) {
   return task;
 }
 
-function call(action, data, user) {
+async function call(action, data, user) {
   if (action === 'export.create') {
     const requestId = rules.requestId(data.requestId);
     const fields = rules.options(data);
@@ -24,7 +25,9 @@ function call(action, data, user) {
     if (previous) { rules.checkRequest(previous, fields); return owned(user, { taskId: previous._id }); }
     const student = storage.getStudents().find((s) => s.ownerId === user._id && s._id === fields.studentId);
     const questions = fields.questionIds.map((id) => storage.getQuestions().find((q) => q._id === id && q.ownerId === user._id && !q.deletedAt));
-    const snapshot = rules.snapshot(fields, student, questions);
+    const snapshot = fields.paperId ? await study.call('paper.export', fields, user) : rules.snapshot(fields, student, questions);
+    const concurrent = storage.getTasks().find((t) => t.ownerId === user._id && t.type === 'export' && t.requestId === requestId);
+    if (concurrent) { rules.checkRequest(concurrent, fields); return owned(user, { taskId: concurrent._id }); }
     return save({ _id: storage.makeId('export'), type: 'export', ownerId: user._id, requestId,
       fingerprint: JSON.stringify(fields), snapshot, status: 'running', provider: 'local', attempt: 1,
       deadlineAt: Date.now() + rules.TIMEOUT, createdAt: Date.now(), updatedAt: Date.now() });

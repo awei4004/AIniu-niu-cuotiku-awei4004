@@ -7,6 +7,8 @@ Page({
     questions: [], records: [], drafts: [], view: 'questions', loading: true, error: ''
   },
   onShow() { this.loadData(); },
+  openDashboard() { wx.navigateTo({ url: `/pages/dashboard/index?studentId=${encodeURIComponent(this.data.studentId || '')}` }); },
+  openPapers() { wx.navigateTo({ url: '/pages/papers/index' }); },
   loadData() {
     this.setData({ loading: true, error: '' });
     return Promise.all([api.call('user.bootstrap'), api.call('student.list')]).then(([overview, students]) => {

@@ -30,6 +30,8 @@ Page({
     this.loadData();
   },
 
+  openDashboard() { wx.navigateTo({ url: `/pages/dashboard/index?studentId=${encodeURIComponent(this.data.selectedStudentId || '')}` }); },
+
   loadData() {
     this.setData({ loading: true });
     Promise.all([api.call('user.bootstrap'), api.call('student.list')]).then(([overview, students]) => {

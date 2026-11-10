@@ -1,0 +1,21 @@
+<view class="page dashboard">
+  <text class="page-title">分类与复习</text>
+  <view class="filters"><picker range="{{students}}" range-key="name" value="{{studentIndex}}" bindchange="changeStudent"><view class="picker-input">{{students[studentIndex].name || '请选择学生'}}</view></picker><picker range="{{subjects}}" value="{{subjectIndex}}" bindchange="changeSubject"><view class="picker-input">{{subjects[subjectIndex]}}</view></picker></view>
+  <text class="scope-label">{{scopeLabel}}</text><text class="scope-label">已学：{{learnedLabel || '待确认'}}</text><button class="secondary-button" bindtap="scope" wx:if="{{studentId}}">设置教材与进度</button>
+  <view class="filters"><picker mode="date" value="{{from}}" data-field="from" bindchange="changeDate"><view class="picker-input">{{from || '开始日期'}}</view></picker><picker mode="date" value="{{to}}" data-field="to" bindchange="changeDate"><view class="picker-input">{{to || '结束日期'}}</view></picker><button class="reset" bindtap="clearDates">重置</button></view>
+  <text class="date-note">错题按录入日期，复习按实际作答日期；两者分别统计</text>
+  <block wx:if="{{report && !loading && !error}}">
+    <view class="metrics"><view><text class="number">{{report.total}}</text><text>收录错题</text></view><view bindtap="pending"><text class="number">{{report.pending}}</text><text>待确认分类或范围</text></view><view><text class="number">{{report.wrong}}</text><text>原题复习再错</text></view><view><text class="number">{{report.repeated}}</text><text>反复出错题</text></view></view>
+    <text class="date-note">同类题再错 {{report.generatedWrong}} 次 · 与原题分别统计</text>
+    <view class="result-line"><text wx:for="{{report.resultCounts}}" wx:key="id">{{item.name}} {{item.count}}</text></view>
+    <view class="tabs"><button wx:for="{{views}}" wx:key="id" class="tab {{view === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="changeView">{{item.name}}</button></view>
+    <view class="group" wx:for="{{report.groups}}" wx:key="id" data-id="{{item.id}}" bindtap="selectGroup"><view class="group-top"><text>{{item.name}}</text><text>{{item.count}}道 · 再错{{item.wrong}}次</text></view><view class="bar"><view style="width: {{item.width}}%;"></view></view><text class="date-note">{{item.attempts ? '已有作答记录' : '暂无作答记录'}} · 同类题再错 {{item.generatedWrong}} 次</text></view>
+    <view class="actions"><button class="secondary-button" bindtap="pending">待确认题目</button><button class="secondary-button" data-id="" bindtap="selectGroup">全部题目</button><button class="primary-button" bindtap="paper">生成复习卷</button></view>
+    <text class="list-title">{{groupId || '全部'}} · {{detail.length}}道</text>
+    <checkbox-group bindchange="selected"><view class="question" wx:for="{{detail}}" wx:key="_id"><label><checkbox value="{{item._id}}" checked="{{item.checked}}" /><text>{{item.questionText}}</text></label><text class="scope-label">{{item.rangeLabel}} · {{item.studyClassification.status === 'confirmed' ? '分类已确认' : '分类待确认'}}</text><button class="secondary-button" data-id="{{item._id}}" bindtap="openQuestion">校对题目</button></view></checkbox-group>
+    <button class="secondary-button" bindtap="batch" wx:if="{{selectedIds.length}}">批量确认归属 · {{selectedIds.length}}道</button>
+    <view class="batch" wx:if="{{batchEditing}}"><text class="list-title">全部必要技能（首项为主要技能）</text><checkbox-group bindchange="chooseSkills"><label class="skill" wx:for="{{skills}}" wx:key="id"><checkbox value="{{item.id}}" />{{item.unitName}} / {{item.name}}</label></checkbox-group><input class="text-input" value="{{batchEvidence}}" bindinput="evidence" maxlength="500" placeholder="归类依据（可选）" /><button class="primary-button" bindtap="saveBatch">预览并确认修改</button></view>
+    <text class="loading-text" wx:if="{{!report.total}}">当前范围暂无错题</text>
+  </block>
+  <text class="error-text" wx:if="{{error}}">{{error}}</text><button wx:if="{{error}}" class="secondary-button" bindtap="load">重试</button><text class="loading-text" wx:if="{{loading}}">正在汇总…</text>
+</view>

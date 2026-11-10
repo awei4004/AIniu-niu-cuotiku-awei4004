@@ -1,10 +1,10 @@
 const path = require('path');
 const { createCanvas, GlobalFonts, loadImage } = require('@napi-rs/canvas');
 const rules = require('../../miniprogram/services/export-domain');
-const fontPath = path.resolve(__dirname, '../../cloudfunctions/api/assets/NotoSansSC-Regular.otf');
+const fontPath = path.resolve(__dirname, '../../cloudfunctions/api/assets/NotoSansSC-VF.ttf');
 
 function fixture(template) {
-  GlobalFonts.registerFromPath(fontPath, 'sans-serif');
+  if (!GlobalFonts.registerFromPath(fontPath, 'sans-serif')) throw new Error('PDF QA Chinese font could not be loaded');
   const canvas = createCanvas(600, 1200);
   const context = canvas.getContext('2d');
   context.fillStyle = '#fff';

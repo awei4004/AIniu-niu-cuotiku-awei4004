@@ -4,7 +4,7 @@ const imageRules = require('./image-domain');
 const actions = ['export.create', 'export.retry', 'export.list', 'export.access'];
 const idFor = (owner, request) => crypto.createHash('sha256').update(JSON.stringify([owner, 'export', request])).digest('hex');
 
-function createService({ cloud, db, renderer }) {
+function createService({ cloud, db, renderer, study }) {
   async function owned(user, data) {
     const id = data.taskId || idFor(user._id, rules.requestId(data.requestId));
     const { data: task } = await db.collection('tasks').doc(id).get();
@@ -20,6 +20,7 @@ function createService({ cloud, db, renderer }) {
   }
 
   async function source(user, fields) {
+    if (fields.paperId) return study.call('paper.export', fields, user);
     const { data: student } = await db.collection('students').doc(fields.studentId).get();
     if (!student || student.ownerId !== user._id) throw rules.error('NOT_FOUND', '学生不存在');
     const questions = await Promise.all(fields.questionIds.map(async (id) => {

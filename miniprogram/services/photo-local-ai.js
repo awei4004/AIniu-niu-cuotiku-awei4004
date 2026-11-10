@@ -3,6 +3,8 @@ const config = require('../config/env');
 const rules = require('./image-domain');
 const photo = require('./photo-domain');
 const { request } = require('./local-http');
+const study = require('./study-local');
+const studyAi = require('./study-ai');
 
 function findTask(user, data) {
   return storage.getTasks().find((task) => task.ownerId === user._id && task.type === 'ocr'
@@ -37,12 +39,18 @@ async function recognize(user, data) {
   if (file.status !== 'ready') throw rules.error('FILE_INVALID', '请先保存原图');
   let task = findTask(user, { requestId });
   if (task) {
-    if (task.backend !== 'local-http' || task.fileId !== file._id || task.subject !== subject || task.grade !== grade) {
+    if (task.backend !== 'local-http' || task.fileId !== file._id || task.subject !== subject || task.grade !== grade || task.studentId !== data.studentId) {
       throw rules.error('CONFLICT', '识别编号已用于其他图片、学科或年级');
     }
     if (task.status !== 'running') return task;
   } else {
+    const student = data.studentId ? storage.getStudents().find((s) => s._id === data.studentId && s.ownerId === user._id) : null;
+    if (data.studentId && !student) throw rules.error('NOT_FOUND', '学生不存在');
+    const ctx = student ? await study.call('scope.current', { studentId: student._id, subject }, user) : null;
+    if (findTask(user, { requestId })) return recognize(user, data);
     task = { _id: storage.makeId('ocr'), ownerId: user._id, type: 'ocr', backend: 'local-http',
+      studentId: data.studentId, teachingContext: studyAi.build(ctx),
+      studyRef: ctx && ctx.scope ? { catalogId: ctx.scope.catalogId, semester: ctx.scope.semester, catalogVersion: ctx.scope.catalogVersion } : null,
       fileId: file._id, requestId, subject, grade, provider: 'openai-compatible', status: 'running',
       serverUrl: config.localAiBaseUrl, createdAt: Date.now() };
     storage.saveTasks([task].concat(storage.getTasks()));
@@ -53,6 +61,7 @@ async function recognize(user, data) {
       fail: () => reject(rules.error('FILE_INVALID', '无法读取原图，请重新选择照片'))
     }));
     const remote = await request(task.serverUrl, 'ocr.recognize', { requestId, subject, grade,
+      teachingContext: task.teachingContext,
       image: { base64: image, format: file.format, size: file.size } });
     return accept(task, remote);
   } catch (failure) {

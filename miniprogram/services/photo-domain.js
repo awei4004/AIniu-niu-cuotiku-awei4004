@@ -24,6 +24,13 @@ function result(value) {
   });
   const classified = knowledge.normalize(fields, fields.subject);
   Object.assign(clean, classified);
+  if (fields.textbookCandidate && Array.isArray(fields.textbookCandidate.skillIds)) {
+    const selected = fields.textbookCandidate.skillIds;
+    if (selected.length <= 8 && selected.every((id) => typeof id === 'string' && id.length <= 80)) {
+      clean.textbookCandidate = { skillIds: [...new Set(selected)], status: 'pending',
+        evidence: typeof fields.textbookCandidate.evidence === 'string' ? fields.textbookCandidate.evidence.slice(0, 500) : '' };
+    }
+  }
   return { text: value.text.trim(), fields: clean, provider, warning };
 }
 

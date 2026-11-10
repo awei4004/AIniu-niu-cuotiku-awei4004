@@ -1,0 +1,2 @@
+.notice { display: block; margin: 24rpx 0; color: #53616b; font-size: 26rpx; line-height: 1.6; overflow-wrap: anywhere; }
+.textarea-input { min-height: 220rpx; }

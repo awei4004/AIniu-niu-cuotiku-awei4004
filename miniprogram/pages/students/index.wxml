@@ -46,6 +46,7 @@
         <text class="tag" wx:if="{{item.isCurrent}}">当前</text>
       </view>
       <view class="row-actions">
+        <text class="row-action" bindtap="openScope" data-id="{{item._id}}">学习范围</text>
         <text class="row-action" bindtap="startEdit" data-id="{{item._id}}">编辑</text>
         <text class="row-action danger" bindtap="deleteStudent" data-id="{{item._id}}">删除</text>
       </view>

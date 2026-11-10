@@ -38,6 +38,15 @@ function layout(snapshot, measure, images = {}) {
     }
     page.push({ type: 'line', x: MARGIN, y: y + 3, width: CONTENT_WIDTH });
     y += 24;
+    if (snapshot.paperNumber) {
+      for (const line of wrap(`复习卷编号：${snapshot.paperNumber}`, 8, measure)) {
+        page.push({ type: 'text', text: line, x: MARGIN, y, size: 8 }); y += 13;
+      }
+      if (snapshot.studyLabel) for (const line of wrap(snapshot.studyLabel, 8, measure)) {
+        page.push({ type: 'text', text: line, x: MARGIN, y, size: 8 }); y += 13;
+      }
+      y += 8;
+    }
   }
   function ensure(height) { if (y + height > BOTTOM) addPage(); }
   function text(value, size = 11, gap = 8) {

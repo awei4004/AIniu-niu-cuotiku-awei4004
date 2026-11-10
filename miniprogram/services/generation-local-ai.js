@@ -3,6 +3,8 @@ const config = require('../config/env');
 const domain = require('./practice-domain');
 const { error, requestId: validateRequestId } = require('./image-domain');
 const { request } = require('./local-http');
+const study = require('./study-local');
+const studyAi = require('./study-ai');
 
 function findTask(user, data) {
   return storage.getTasks().find((item) => item.ownerId === user._id && item.type === 'generation'
@@ -67,7 +69,10 @@ async function create(user, data) {
       || task.sourceVersion !== domain.sourceVersion(source)
       || JSON.stringify(task.options) !== JSON.stringify(options)) throw error('CONFLICT', '请求编号已用于其他出题内容');
   } else {
+    const ctx = await study.call('scope.current', { studentId: source.studentId, subject: source.subject }, user);
+    if (findTask(user, { requestId })) return create(user, data);
     task = { _id: storage.makeId('task'), ownerId: user._id, studentId: source.studentId,
+      teachingContext: studyAi.build(ctx, source),
       sourceQuestionId: source._id, sourceVersion: domain.sourceVersion(source), options, requestId,
       type: 'generation', backend: 'local-http', serverUrl: config.localAiBaseUrl,
       provider: 'openai-compatible', status: 'running', createdAt: Date.now() };
@@ -75,6 +80,7 @@ async function create(user, data) {
   }
   if (task.status === 'running') {
     const teaching = { version: source.version || 1 };
+    if (task.teachingContext) teaching.teachingContext = task.teachingContext;
     ['subject', 'grade', 'questionText', 'questionType', 'chapter', 'studentAnswer', 'correctAnswer',
       'analysis', 'errorReason', 'knowledgePoints', 'knowledgePointIds'].forEach((key) => { if (source[key] !== undefined) teaching[key] = source[key]; });
     try {

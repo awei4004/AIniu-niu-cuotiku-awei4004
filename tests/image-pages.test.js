@@ -14,6 +14,7 @@ function page(name, api, images = {}, confirm = true) {
       if (id.endsWith('/image-client')) return images;
       if (id.endsWith('/storage')) return { makeId: () => 'upload_page_test' };
       if (id.endsWith('/knowledge-domain')) return require('../miniprogram/services/knowledge-domain');
+      if (id.endsWith('/study-domain')) return require('../miniprogram/services/study-domain');
       throw new Error(id);
     },
     Page(value) { definition = value; },

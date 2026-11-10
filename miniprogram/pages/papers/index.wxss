@@ -1,0 +1,7 @@
+.scope-line { display: block; font-size: 24rpx; color: #667085; line-height: 1.8; overflow-wrap: anywhere; }
+.paper-number { display: block; font-size: 21rpx; color: #667085; overflow-wrap: anywhere; margin: 14rpx 0; }
+.paper-question { padding: 26rpx 0; border-top: 1rpx solid #dfe4ea; margin-top: 20rpx; }.paper-question > text:first-child { font-size: 28rpx; line-height: 1.8; white-space: pre-wrap; display: block; overflow-wrap: anywhere; }
+.switch-row, .actions { display: flex; align-items: center; gap: 18rpx; margin: 24rpx 0; }.switch-row { justify-content: space-between; font-size: 26rpx; }.actions button { flex: 1; min-width: 0; margin: 0; padding: 0 12rpx; font-size: 26rpx; }
+.warning { display: block; font-size: 24rpx; color: #a54d17; margin: 20rpx 0; }.section-title { display: block; font-size: 30rpx; font-weight: 600; margin: 36rpx 0 20rpx; }.result { margin-top: 18rpx; }
+.paper-row { border-bottom: 1rpx solid #dfe4ea; padding: 22rpx 0; font-size: 28rpx; }.pdf-canvas { position: fixed; left: -3000px; top: 0; width: 600px; height: 850px; }
+.secondary-button { margin-top: 16rpx; }.picker-input { height: auto; min-height: 78rpx; overflow-wrap: anywhere; }

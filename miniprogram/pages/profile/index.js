@@ -27,5 +27,6 @@ Page({
 
   openStudents() {
     wx.navigateTo({ url: '/pages/students/index' });
-  }
+  },
+  openFeedback() { wx.navigateTo({ url: '/pages/feedback/index' }); }
 });

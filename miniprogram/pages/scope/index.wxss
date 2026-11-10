@@ -1,0 +1,7 @@
+.study-form { margin-top: 30rpx; }
+.study-unit { border-top: 1rpx solid #dfe4ea; padding: 24rpx 0; margin-top: 24rpx; }
+.study-check { display: flex; align-items: center; gap: 12rpx; padding: 18rpx 0; font-size: 27rpx; }
+.study-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; }
+.picker-input { white-space: normal; height: auto; min-height: 78rpx; overflow-wrap: anywhere; }
+.secondary-button, .primary-button { margin-top: 20rpx; }
+.saved { display: block; color: #16834a; margin: 20rpx 0; }
