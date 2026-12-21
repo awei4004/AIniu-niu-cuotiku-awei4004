@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-['practice-domain', 'image-domain', 'export-domain', 'pdf-layout', 'knowledge-domain'].forEach((name) => {
+['practice-domain', 'image-domain', 'export-domain', 'pdf-layout', 'knowledge-domain', 'study-domain', 'study-service', 'study-ai'].forEach((name) => {
   fs.copyFileSync(path.join(root, `miniprogram/services/${name}.js`),
     path.join(root, `cloudfunctions/api/${name}.js`));
 });

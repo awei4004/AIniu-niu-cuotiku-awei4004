@@ -1,0 +1,37 @@
+<view class="page">
+  <text class="page-title">教材与已学范围</text>
+  <view wx:if="{{students.length}}" class="study-form">
+    <text class="form-label">学生</text><picker range="{{students}}" range-key="name" value="{{studentIndex}}" bindchange="changeStudent" disabled="{{busy}}"><view class="picker-input">{{students[studentIndex].name}}</view></picker>
+    <text class="form-label">学科</text><picker range="{{subjects}}" value="{{subjectIndex}}" bindchange="changeSubject" disabled="{{busy}}"><view class="picker-input">{{subjects[subjectIndex]}}</view></picker>
+    <text class="form-label">教材目录</text><picker range="{{catalogLabels}}" value="{{catalogIndex}}" bindchange="changeCatalog" disabled="{{busy}}"><view class="picker-input">{{catalogLabels[catalogIndex]}}</view></picker>
+    <text class="form-label">学期</text><input class="text-input" data-field="semester" value="{{semester}}" bindinput="input" placeholder="例如：2026学年第一学期" maxlength="40" disabled="{{busy}}" />
+    <block wx:if="{{newCatalog}}">
+      <text class="form-label">出版社</text><input class="text-input" data-field="publisher" value="{{publisher}}" bindinput="input" disabled="{{busy}}" />
+      <text class="form-label">年级 / 册次</text><view class="study-columns"><picker range="{{[1,2,3,4,5,6]}}" value="{{grade - 1}}" bindchange="grade" disabled="{{busy}}"><view class="picker-input">{{grade}}年级</view></picker><picker range="{{volumes}}" value="{{volumeIndex}}" bindchange="volume" disabled="{{busy}}"><view class="picker-input">{{volumes[volumeIndex]}}</view></picker></view>
+      <text class="form-label">版权页版次</text><input class="text-input" data-field="edition" value="{{edition}}" bindinput="input" placeholder="填写版权页的出版年份及版次" maxlength="100" disabled="{{busy}}" />
+      <text class="form-label">核对来源</text><input class="text-input" data-field="source" value="{{source}}" bindinput="input" placeholder="实际教材、ISBN 或出版社教材地址" maxlength="500" disabled="{{busy}}" />
+      <text class="form-label">核对日期</text><picker mode="date" value="{{verifiedAt}}" data-field="verifiedAt" bindchange="input" disabled="{{busy}}"><view class="picker-input">{{verifiedAt}}</view></picker>
+      <view class="study-unit" wx:for="{{units}}" wx:key="id" wx:for-item="unit" wx:for-index="ui">
+        <text class="form-label">第{{ui + 1}}个单元</text><input class="text-input" data-unit="{{ui}}" value="{{unit.name}}" bindinput="unitInput" placeholder="教材中的单元名称" disabled="{{busy}}" />
+        <view wx:for="{{unit.skills}}" wx:key="id" wx:for-item="skill" wx:for-index="si">
+          <text class="form-label">教学技能 {{si + 1}}</text><input class="text-input" data-unit="{{ui}}" data-skill="{{si}}" value="{{skill.name}}" bindinput="unitInput" placeholder="具体教学技能" disabled="{{busy}}" />
+          <picker range="{{points}}" range-key="name" data-unit="{{ui}}" data-skill="{{si}}" bindchange="mapPoint" disabled="{{busy}}"><view class="picker-input">{{skill.pointLabel || '关联通用知识点（可选）'}}</view></picker>
+          <button wx:if="{{unit.skills.length > 1}}" class="secondary-button" data-unit="{{ui}}" data-skill="{{si}}" bindtap="removeSkill" disabled="{{busy}}" aria-label="移除技能">×</button>
+        </view>
+        <button class="secondary-button" data-unit="{{ui}}" bindtap="addSkill" disabled="{{busy}}">添加技能</button>
+        <button wx:if="{{units.length > 1}}" class="secondary-button" data-unit="{{ui}}" bindtap="removeUnit" disabled="{{busy}}">移除单元</button>
+      </view>
+      <button class="secondary-button" bindtap="addUnit" disabled="{{busy}}">添加单元</button>
+      <checkbox-group bindchange="verify"><label class="study-check"><checkbox value="yes" checked="{{verified}}" disabled="{{busy}}" />已对照实际教材核对版次、单元及技能</label></checkbox-group>
+    </block>
+    <block wx:if="{{catalog}}">
+      <text class="form-label">{{catalog.publisher}} · {{catalog.grade}}年级{{catalog.volume === 'upper' ? '上册' : '下册'}} · {{catalog.edition}}</text>
+      <text class="form-label">已经学过的单元</text><checkbox-group bindchange="learned"><label class="study-check" wx:for="{{catalog.units}}" wx:key="id"><checkbox value="{{item.id}}" checked="{{item.checked}}" disabled="{{busy}}" />{{item.name}}</label></checkbox-group>
+      <button class="secondary-button" bindtap="allUnits" disabled="{{busy}}">本册全部单元</button>
+    </block>
+    <text class="error-text" wx:if="{{error}}">{{error}}</text><text class="saved" wx:if="{{saved}}">已保存</text>
+    <button class="primary-button" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{newCatalog ? '保存核对后的目录与学期' : '保存学习范围'}}</button>
+  </view>
+  <text wx:if="{{!loading && !students.length}}" class="loading-text">请先添加学生档案</text>
+  <button wx:if="{{error}}" class="secondary-button" bindtap="load" disabled="{{busy}}">重新加载</button>
+</view>

@@ -4,6 +4,11 @@ const MAX_PAGES = 60;
 const TIMEOUT = 120000;
 
 function options(data) {
+  if (data.paperId) {
+    const base = options(Object.assign({}, data, { paperId: '', questionIds: ['paper-placeholder'] }));
+    if (typeof data.paperId !== 'string' || data.paperId.length > 500) throw error('VALIDATION_ERROR', '卷子编号不正确');
+    return Object.assign(base, { paperId: data.paperId, questionIds: [] });
+  }
   if (typeof data.studentId !== 'string' || !data.studentId || !Array.isArray(data.questionIds)
     || !data.questionIds.length || data.questionIds.length > MAX_QUESTIONS
     || data.questionIds.some((id) => typeof id !== 'string' || !id || id.length > 100)

@@ -1,5 +1,6 @@
 <view class="page">
   <view class="topbar"><text class="page-title">复习</text><button class="text-button" bindtap="openQuestions">错题库</button></view>
+  <button class="primary-button" bindtap="openDashboard">分类统计与组卷</button><button class="secondary-button" bindtap="openPapers">最近复习卷与纸上回填</button>
   <picker wx:if="{{students.length}}" range="{{studentLabels}}" value="{{studentIndex}}" bindchange="changeStudent"><view class="picker-input">{{studentLabels[studentIndex]}}</view></picker>
   <view class="view-tabs" wx:if="{{students.length}}">
     <button class="view-tab {{view === 'questions' ? 'active' : ''}}" data-view="questions" bindtap="changeView">练习 · {{questions.length}}</button>

@@ -16,6 +16,8 @@ Page({
     this.loadStudents();
   },
 
+  openScope(event) { wx.navigateTo({ url: `/pages/scope/index?studentId=${encodeURIComponent(event.currentTarget.dataset.id)}` }); },
+
   loadStudents() {
     this.setData({ loading: true });
     Promise.all([api.call('student.list'), api.call('user.bootstrap')]).then(([students, overview]) => {

@@ -33,4 +33,5 @@
   </view>
 
   <button class="primary-button manage-button" bindtap="openStudents">管理学生</button>
+  <button class="secondary-button" bindtap="openFeedback">问题反馈与数据保存</button>
 </view>

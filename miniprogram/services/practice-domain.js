@@ -38,7 +38,7 @@ function text(value, label, max, required = true) {
 
 function generatedFields(data) {
   if (!['objective', 'open'].includes(data.answerType)) fail('VALIDATION_ERROR', '请选择判题方式');
-  return {
+  const fields = {
     questionText: text(data.questionText, '题目', 5000),
     correctAnswer: text(data.correctAnswer, '答案', 3000),
     analysis: text(data.analysis, '解析', 5000),
@@ -47,6 +47,13 @@ function generatedFields(data) {
     difficulty: difficultyValue(data.difficulty),
     answerType: data.answerType
   };
+  if (data.studySkillIds !== undefined) {
+    if (!Array.isArray(data.studySkillIds) || !data.studySkillIds.length || data.studySkillIds.length > 8
+      || data.studySkillIds.some((id) => typeof id !== 'string' || !id || id.length > 80)) fail('VALIDATION_ERROR', '生成题教材技能不正确');
+    fields.studySkillIds = [...new Set(data.studySkillIds)];
+    fields.studyReviewStatus = 'pending';
+  }
+  return fields;
 }
 
 function validateOutput(raw, source, options) {
@@ -68,6 +75,16 @@ function validateOutput(raw, source, options) {
       fail('INVALID_AI_OUTPUT', '生成题与原题或其他生成题重复，请重试');
     }
     if (fields.difficulty !== options.difficulty) fail('INVALID_AI_OUTPUT', '生成题难度不符合配置');
+    if (source.teachingContext) {
+      const allowed = source.teachingContext.allowedSkillIds;
+      if (!fields.studySkillIds || fields.studySkillIds.some((id) => !allowed.includes(id))) fail('INVALID_AI_OUTPUT', '生成题教材技能超出允许范围或缺失');
+      const expression = fields.questionText.match(/^\s*(\d+)\s*([+\-*×÷/])\s*(\d+)\s*=\s*$/);
+      if (source.subject === 'math' && expression && /^-?\d+(\.\d+)?$/.test(fields.correctAnswer)) {
+        const a = Number(expression[1]); const b = Number(expression[3]);
+        const answer = { '+': a + b, '-': a - b, '*': a * b, '×': a * b, '÷': a / b, '/': a / b }[expression[2]];
+        if (!Number.isFinite(answer) || Number(fields.correctAnswer) !== answer) fail('INVALID_AI_OUTPUT', '生成题计算答案未通过复核');
+      }
+    }
     seen.add(fields.questionText);
     return fields;
   });
@@ -130,6 +147,7 @@ function demoGenerate(source, options) {
     } else {
       fail('UNSUPPORTED_GENERATION', '演示出题暂支持整数单步计算、简单一步应用题、拼音字词及近反义词，请选择相应错题');
     }
+    if (source.teachingContext) fields.studySkillIds = source.teachingContext.allowedSkillIds.slice();
     questions.push(fields);
   }
   return JSON.stringify({ sourceVersion: sourceVersion(source), questions });

@@ -109,6 +109,22 @@
     <textarea class="textarea-input" maxlength="5000" placeholder="补充解题过程或讲解" value="{{analysis}}" data-field="analysis" bindinput="onInput" />
 
     <text class="form-section-title optional-section">复习状态</text>
+    <text class="form-label">教材归属与全部必要技能</text>
+    <text class="ocr-status">{{studyClassification.status === 'confirmed' ? '教材分类已确认' : studyClassification.status === 'pending' ? '教材候选待确认' : '教材归属待分类'}}{{studyClassification.semester ? ' · ' + studyClassification.semester : ''}}</text>
+    <button class="secondary-button" bindtap="openScope" disabled="{{saving || ocrBusy}}">教材与已学范围</button>
+    <block wx:if="{{studyCatalog}}">
+      <text class="ocr-status">{{studyCatalog.publisher}} · {{studyCatalog.edition}} · {{studyScope.semester}}</text>
+      <text class="ocr-status" wx:if="{{historicalStudy}}">原归属属于其他教材或学期，仍保留。重新选择技能后将改为当前归属。</text>
+      <button class="secondary-button" bindtap="suggestStudy" disabled="{{saving || ocrBusy}}">查看技能候选</button>
+      <text class="ocr-status" wx:for="{{studySuggestions}}" wx:key="id">{{item.unitName}} / {{item.name}}：{{item.evidence}}</text>
+      <checkbox-group bindchange="chooseStudySkills"><label class="study-skill" wx:for="{{studySkills}}" wx:key="id"><checkbox value="{{item.id}}" checked="{{item.checked}}" disabled="{{saving || ocrBusy || ocrUncertain}}" />{{item.unitName}} / {{item.name}} · {{item.learned ? '已学' : '未学'}}</label></checkbox-group>
+      <input class="text-input" value="{{studyEvidence}}" bindinput="studyEvidenceInput" maxlength="500" placeholder="题目归类依据（可选）" disabled="{{saving || ocrBusy || ocrUncertain}}" />
+      <button class="secondary-button" bindtap="confirmStudy" disabled="{{saving || ocrBusy || ocrUncertain}}">确认教材归属与必要技能</button>
+    </block>
+    <text class="error-text" wx:if="{{studyError}}">{{studyError}}</text>
+    <text class="form-label">结构化错因（人工确认）</text><picker range="{{errorOptions}}" range-key="name" value="{{errorIndex}}" bindchange="errorCategoryChange"><view class="picker-input">{{errorOptions[errorIndex].name}}</view></picker>
+    <view class="figure-row"><text>题目依赖图形或题图</text><switch checked="{{requiresFigure}}" bindchange="figureChange" /></view>
+    <checkbox-group wx:if="{{requiresFigure}}" bindchange="figureConfirmed"><label class="study-skill"><checkbox value="yes" checked="{{figureIndependentConfirmed}}" />已补全题干，确认不看原图也能独立作答</label></checkbox-group>
     <picker mode="selector" range="{{masteryOptions}}" range-key="label" value="{{masteryIndex}}" bindchange="onMasteryChange">
       <view class="picker-input"><text>{{masteryOptions[masteryIndex].label}}</text><text class="picker-arrow">⌄</text></view>
     </picker>

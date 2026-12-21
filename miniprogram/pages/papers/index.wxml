@@ -1,0 +1,33 @@
+<view class="page papers">
+  <view class="topbar"><text class="page-title">{{paper ? paper.title : '纸上复习卷'}}</text><button class="secondary-button" bindtap="dashboard">分类面板</button></view>
+  <block wx:if="{{!paper && canPreview}}">
+    <text class="form-label">复习卷标题</text><input class="text-input" value="{{title}}" maxlength="40" bindinput="title" disabled="{{busy}}" />
+    <text class="form-label">题量（1至20）</text><input class="text-input" type="number" value="{{count}}" bindinput="count" disabled="{{busy}}" />
+    <view class="switch-row"><text>包含未学及待确认范围</text><switch checked="{{allowOutside}}" bindchange="outside" disabled="{{busy}}" /></view>
+    <button class="secondary-button" bindtap="refreshPreview" disabled="{{busy}}">更新预览</button>
+    <block wx:if="{{preview}}"><text class="scope-line" wx:if="{{preview.catalog}}">{{preview.catalog.publisher}} · {{preview.catalog.edition}} · {{preview.scope.semester}}</text>
+    <text class="scope-line">可用{{preview.available}}道，本次{{preview.questions.length}}道；范围不符{{preview.excluded.scope}}道，依赖题图{{preview.excluded.figure}}道</text>
+    <text class="warning" wx:if="{{preview.requested > preview.questions.length}}">可用题不足，不会用未学题补齐</text>
+    <view class="paper-question" wx:for="{{preview.questions}}" wx:key="_id"><text>{{index + 1}}. {{item.questionText}}</text><text class="scope-line">{{item.rangeLabel}}</text></view>
+    <button class="primary-button" bindtap="create" disabled="{{busy || !preview.questions.length}}" loading="{{busy}}">确认创建复习卷</button>
+    </block>
+  </block>
+  <block wx:if="{{paper}}">
+    <text class="scope-line">{{paper.student.name}} · {{paper.questions.length}}道 · {{paper.scope.semester || '范围待确认'}}</text><text class="paper-number">卷号 {{paper._id}}</text>
+    <view class="actions"><button class="primary-button" data-template="practice" bindtap="export" disabled="{{busy}}">练习版 PDF</button><button class="secondary-button" data-template="analysis" bindtap="export" disabled="{{busy}}">解析版 PDF</button></view>
+    <progress wx:if="{{busy && exportTask}}" percent="{{progress}}" /><button wx:if="{{exportTask.status === 'completed'}}" class="secondary-button" bindtap="openPdf" disabled="{{busy}}">打开上次文件</button>
+    <text class="section-title">按题号记录纸上结果</text>
+    <picker wx:if="{{attempts.length}}" range="{{attempts}}" range-key="label" value="{{attemptIndex}}" bindchange="chooseAttempt" disabled="{{busy}}"><view class="picker-input">{{attempts[attemptIndex].label}}</view></picker>
+    <button class="secondary-button" bindtap="startAttempt" disabled="{{busy}}">{{attempt ? '开始新的一次作答' : '记录本次结果'}}</button>
+    <block wx:if="{{attempt}}">
+      <text class="form-label">实际作答日期</text><picker mode="date" value="{{performedOn}}" end="{{today}}" bindchange="changeDate" disabled="{{busy}}"><view class="picker-input">{{performedOn}}</view></picker>
+      <view class="paper-question" wx:for="{{rows}}" wx:key="questionNumber"><text>{{item.questionNumber}}. {{item.questionText}}</text><picker range="{{results}}" range-key="name" value="{{item.resultIndex}}" data-index="{{index}}" bindchange="changeResult" disabled="{{busy}}"><view class="picker-input result">{{results[item.resultIndex].name}}</view></picker></view>
+      <view class="actions"><button class="secondary-button" wx:if="{{attempt.status === 'draft'}}" data-submit="no" bindtap="saveResults" disabled="{{busy}}">保存草稿</button><button class="primary-button" data-submit="yes" bindtap="saveResults" disabled="{{busy}}">{{attempt.status === 'submitted' ? '提交改判' : '提交结果'}}</button></view>
+      <view wx:if="{{submitted}}"><text class="scope-line">本次答错 {{wrongCount}} 道；未填写、提示后完成、未做和待判分别保存</text><text class="scope-line" wx:for="{{wrongGroups}}" wx:key="name">{{item.name}} · 本次答错 {{item.count}} 道</text><button class="secondary-button" wx:if="{{wrongCount}}" bindtap="againWrong">下次继续练这些</button><button class="secondary-button" bindtap="dashboard">查看更新后的分类统计</button></view>
+    </block>
+  </block>
+  <text class="section-title">最近复习卷</text><view class="paper-row" wx:for="{{papers}}" wx:key="_id" data-id="{{item._id}}" bindtap="openPaper"><text>{{item.title}} · {{item.count}}道</text><text class="scope-line">{{item.dateLabel}} · 打开卷子与回填</text></view>
+  <text wx:if="{{!papers.length && !loading}}" class="scope-line">暂无复习卷</text>
+  <text class="error-text" wx:if="{{error}}">{{error}}</text><button wx:if="{{error}}" class="secondary-button" bindtap="load" disabled="{{busy}}">重新加载</button><text class="loading-text" wx:if="{{loading}}">正在读取…</text>
+  <canvas type="2d" id="pdfCanvas" class="pdf-canvas"></canvas>
+</view>

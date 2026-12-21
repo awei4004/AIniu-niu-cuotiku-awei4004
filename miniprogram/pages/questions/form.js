@@ -2,6 +2,7 @@ const api = require('../../services/api');
 const images = require('../../services/image-client');
 const storage = require('../../utils/storage');
 const knowledge = require('../../services/knowledge-domain');
+const studyDomain = require('../../services/study-domain');
 
 const SUBJECT_OPTIONS = [
   { value: 'chinese', label: '语文' },
@@ -44,6 +45,9 @@ Page({
     correctAnswer: '',
     errorReason: '',
     knowledgePoints: '',
+    studyClassification: { status: 'unclassified' }, studyScope: null, studyCatalog: null, studySkills: [],
+    studySelectedIds: [], studyEvidence: '', studyError: '', errorOptions: [{ id: '', name: '错因待确认' }].concat(studyDomain.reasons),
+    errorIndex: 0, errorCategory: '', errorCategoryConfirmed: false, requiresFigure: false, figureIndependentConfirmed: false,
     knowledgePointIds: [], knowledgeOptions: knowledge.list('chinese'), knowledgePickerIndex: 0,
     selectedKnowledge: [], knowledgeReviewStatus: 'unclassified',
     analysis: '',
@@ -82,6 +86,7 @@ Page({
       if (question) Object.assign(nextData, questionToForm(question, students));
       this.setData(nextData);
       this.refreshKnowledge();
+      this.loadStudy();
       if (nextData.sourceFileId) {
         this.refreshImage();
         this.ocrRequest = wx.getStorageSync(`ocr_recovery_${nextData.sourceFileId}`) || null;
@@ -98,11 +103,16 @@ Page({
     if (field === 'knowledgePoints') {
       this.setData({ knowledgePointIds: [], selectedKnowledge: [], knowledgeReviewStatus: 'unclassified' });
     }
+    if (field === 'questionText' && this.data.studyClassification.catalogId) {
+      this.setData({ studyClassification: Object.assign({}, this.data.studyClassification, { status: 'pending' }),
+        figureIndependentConfirmed: false });
+    }
   },
 
   onStudentChange(event) {
     if (this.data.ocrBusy || this.data.ocrUncertain) return;
     this.setData({ studentIndex: Number(event.detail.value), formError: '' });
+    this.resetStudy(); this.loadStudy();
   },
 
   onSubjectChange(event) {
@@ -110,7 +120,62 @@ Page({
     this.setData({ subjectIndex: Number(event.detail.value), formError: '',
       knowledgePoints: '', knowledgePointIds: [], knowledgeReviewStatus: 'unclassified' });
     this.refreshKnowledge();
+    this.resetStudy(); this.loadStudy();
   },
+
+  resetStudy() { this.setData({ studyClassification: { status: 'unclassified' }, studySelectedIds: [], studyEvidence: '', studyError: '' }); },
+  async loadStudy() {
+    if (!api.call) return;
+    const student = this.data.students[this.data.studentIndex]; if (!student) return;
+    const key = `${student._id}:${this.data.subjectIndex}`; this.studyLoadKey = key;
+    try {
+      const ctx = await api.call('scope.current', { studentId: student._id, subject: SUBJECT_OPTIONS[this.data.subjectIndex].value });
+      if (this.studyLoadKey !== key || !ctx) return;
+      const classification = this.data.studyClassification;
+      const same = !!ctx.scope && classification.catalogId === ctx.scope.catalogId && classification.semester === ctx.scope.semester;
+      this.setData({ studyScope: ctx.scope, studyCatalog: ctx.catalog,
+        studySelectedIds: same ? classification.skillIds || [] : [],
+        historicalStudy: !!classification.catalogId && !same,
+        studySkills: studyDomain.skills(ctx.catalog).map((s) => ({ ...s, checked: same && (classification.skillIds || []).includes(s.id),
+          learned: ctx.scope.learnedUnitIds.includes(s.unitId) })), studyError: '' });
+    } catch (e) { this.setData({ studyError: e.message || '学习范围加载失败' }); }
+  },
+  chooseStudySkills(event) {
+    const values = event.detail.value;
+    const chosen = (this.data.studySelectedIds || []).filter((id) => values.includes(id));
+    values.forEach((id) => { if (!chosen.includes(id)) chosen.push(id); });
+    if (chosen.length > 8) { this.setData({ studyError: '最多选择8个必要技能' }); return; }
+    const first = this.data.studySkills.find((s) => s.id === chosen[0]);
+    this.setData({ studySelectedIds: chosen, historicalStudy: false,
+      studySkills: this.data.studySkills.map((s) => ({ ...s, checked: chosen.includes(s.id) })), studyClassification: first ? {
+      catalogId: this.data.studyCatalog._id, catalogVersion: this.data.studyCatalog.version,
+      semester: this.data.studyScope.semester, unitId: first.unitId, skillIds: chosen, status: 'pending', evidence: this.data.studyEvidence
+    } : { status: 'unclassified' }, studyError: '' });
+  },
+  studyEvidenceInput(event) {
+    this.setData({ studyEvidence: event.detail.value, studyClassification: Object.assign({}, this.data.studyClassification,
+      { evidence: event.detail.value, status: this.data.studyClassification.catalogId ? 'pending' : 'unclassified' }) });
+  },
+  confirmStudy() {
+    if (this.data.ocrBusy || this.data.ocrUncertain || this.data.saving) return;
+    if (this.data.studyClassification.skillIds && this.data.studyClassification.skillIds.length) {
+      this.setData({ studyClassification: Object.assign({}, this.data.studyClassification, { status: 'confirmed' }) });
+    }
+  },
+  async suggestStudy() {
+    const student = this.data.students[this.data.studentIndex]; if (!student) return;
+    try {
+      const ctx = await api.call('classification.candidates', { studentId: student._id,
+        subject: SUBJECT_OPTIONS[this.data.subjectIndex].value, knowledgePointIds: this.data.knowledgePointIds });
+      this.setData({ studySuggestions: ctx.candidates, studyError: ctx.candidates.length ? '' : '未匹配到候选技能，请对照题干手动选择' });
+    } catch (e) { this.setData({ studyError: e.message }); }
+  },
+  errorCategoryChange(event) { const index = Number(event.detail.value);
+    this.setData({ errorIndex: index, errorCategory: this.data.errorOptions[index].id, errorCategoryConfirmed: index > 0 }); },
+  figureChange(event) { this.setData({ requiresFigure: event.detail.value, figureIndependentConfirmed: false }); },
+  figureConfirmed(event) { this.setData({ figureIndependentConfirmed: event.detail.value.includes('yes') }); },
+  openScope() { const student = this.data.students[this.data.studentIndex]; if (student) wx.navigateTo({ url: `/pages/scope/index?studentId=${encodeURIComponent(student._id)}` }); },
+  onShow() { if (this.data.students.length) this.loadStudy(); },
 
   refreshKnowledge() {
     const points = knowledge.list(SUBJECT_OPTIONS[this.data.subjectIndex].value);
@@ -223,6 +288,7 @@ Page({
     if (this.data.ocrUncertain) { this.recoverOcr(); return; }
     const start = () => {
       this.ocrRequest = { fileId: this.data.sourceFileId, subject: SUBJECT_OPTIONS[this.data.subjectIndex].value,
+        studentId: (this.data.students[this.data.studentIndex] || {})._id,
         grade: (this.data.students[this.data.studentIndex] || {}).grade, requestId: storage.makeId('ocr') };
       wx.setStorageSync(`ocr_recovery_${this.data.sourceFileId}`, this.ocrRequest);
       this.setData({ ocrBusy: true, ocrError: '', ocrStatus: '正在识别',
@@ -267,6 +333,7 @@ Page({
 
   acceptTask(task) {
     if (task.status === 'completed') {
+      this.ocrStudyRef = task.studyRef || null;
       wx.removeStorageSync(`ocr_recovery_${this.data.sourceFileId}`);
       const fields = task.result.fields || null;
       this.setData({ ocrUncertain: false, ocrStatus: task.result.provider === 'demo' ? '演示结果（非图片识别）' : '识别完成 · 待校对',
@@ -320,7 +387,18 @@ Page({
       chapter: fields.chapter, knowledgePoints: fields.knowledgePoints,
       knowledgePointIds: fields.knowledgePointIds || [], knowledgeReviewStatus: fields.knowledgePointIds && fields.knowledgePointIds.length ? 'pending' : 'unclassified'
     });
-    const apply = () => { this.setData(changes); this.refreshKnowledge(); };
+    const apply = () => {
+      this.setData(changes); this.refreshKnowledge(); this.resetStudy();
+      Promise.resolve(this.loadStudy()).then(() => {
+        const candidate = fields && fields.textbookCandidate;
+        const ref = this.ocrStudyRef; const scope = this.data.studyScope;
+        if (!candidate || !ref || !scope || ref.catalogId !== scope.catalogId || ref.semester !== scope.semester) return;
+        const selected = candidate.skillIds || [];
+        if (!selected.length || selected.some((id) => !this.data.studySkills.some((s) => s.id === id))) return;
+        this.setData({ studyEvidence: candidate.evidence || '' });
+        this.chooseStudySkills({ detail: { value: selected } });
+      });
+    };
     const overwrites = ['questionText', 'chapter', 'knowledgePoints'].some((key) =>
       changes[key] !== undefined && this.data[key].trim() && changes[key] !== this.data[key])
       || fields && (changes.subjectIndex !== this.data.subjectIndex
@@ -367,6 +445,9 @@ Page({
       errorReason: this.data.errorReason,
       knowledgePoints: this.data.knowledgePoints,
       analysis: this.data.analysis,
+      studyClassification: this.data.studyClassification, errorCategory: this.data.errorCategory,
+      errorCategoryConfirmed: this.data.errorCategoryConfirmed, requiresFigure: this.data.requiresFigure,
+      figureIndependentConfirmed: this.data.figureIndependentConfirmed,
       knowledgePointIds: this.data.knowledgePointIds, knowledgeReviewStatus: this.data.knowledgeReviewStatus,
       sourceFileId: this.data.sourceFileId, ocrTaskId: this.data.ocrTaskId, ocrReviewed: this.data.ocrReviewed
     };
@@ -374,7 +455,13 @@ Page({
     if (this.data.isEditing) Object.assign(payload, { questionId: this.data.questionId, expectedVersion: this.data.questionVersion });
     else payload.requestId = this.saveRequestId;
     this.setData({ saving: true, formError: '' });
-    api.call(action, payload).then(() => {
+    const persist = () => api.call(action, payload);
+    const check = !this.data.isEditing ? api.call('question.duplicates', payload).then((duplicates) => {
+      if (!duplicates || !duplicates.length) return persist();
+      return new Promise((resolve, reject) => wx.showModal({ title: '发现疑似重复错题', content: `已有${duplicates.length}道相同题干，是否仍另存一道？`,
+        success: (r) => { if (r.confirm) persist().then(resolve, reject); else reject(new Error('已取消重复录入')); }, fail: reject }));
+    }) : persist();
+    check.then(() => {
       wx.showToast({ title: this.data.isEditing ? '已更新' : '已保存', icon: 'success' });
       setTimeout(() => wx.navigateBack(), 350);
     }).catch((error) => {
@@ -400,6 +487,12 @@ function questionToForm(question, students) {
     correctAnswer: question.correctAnswer || '',
     errorReason: question.errorReason || '',
     knowledgePoints: question.knowledgePoints || '',
+    studyClassification: question.studyClassification || { status: 'unclassified' },
+    studySelectedIds: question.studyClassification && question.studyClassification.skillIds || [],
+    studyEvidence: question.studyClassification && question.studyClassification.evidence || '',
+    errorCategory: question.errorCategory || '', errorCategoryConfirmed: question.errorCategoryConfirmed === true,
+    errorIndex: Math.max(0, studyDomain.reasons.findIndex((r) => r.id === question.errorCategory) + 1),
+    requiresFigure: question.requiresFigure === true, figureIndependentConfirmed: question.figureIndependentConfirmed === true,
     knowledgePointIds: classified.knowledgePointIds,
     knowledgeReviewStatus: question.knowledgeReviewStatus === 'confirmed' && classified.knowledgePointIds.length
       ? 'confirmed' : classified.knowledgeReviewStatus,

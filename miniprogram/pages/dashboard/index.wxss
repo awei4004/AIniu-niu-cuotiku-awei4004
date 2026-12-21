@@ -1,0 +1,14 @@
+.filters { display: flex; gap: 12rpx; margin: 24rpx 0; align-items: center; }
+.filters picker { flex: 1; min-width: 0; }
+.scope-label, .date-note { display: block; font-size: 24rpx; line-height: 1.7; color: #667085; overflow-wrap: anywhere; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; border-top: 1rpx solid #dfe4ea; border-bottom: 1rpx solid #dfe4ea; margin: 26rpx 0; }
+.metrics > view { padding: 24rpx 10rpx; font-size: 24rpx; }
+.metrics text { display: block; }.number { font-size: 44rpx; font-weight: 600; color: #153c36; }
+.result-line { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; font-size: 23rpx; margin-top: 14rpx; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin: 28rpx 0; border-bottom: 1rpx solid #d0d5dd; }
+.tab { margin: 0; padding: 12rpx 0; font-size: 24rpx; background: transparent; border-radius: 0; }.tab::after { border: 0; }.active { color: #15755a; border-bottom: 4rpx solid #15755a; }
+.group { padding: 20rpx 0; border-bottom: 1rpx solid #e5e7eb; }.group-top { display: flex; justify-content: space-between; gap: 16rpx; font-size: 26rpx; }.group-top text:first-child { flex: 1; min-width: 0; }.group-top text:last-child { flex-shrink: 0; }
+.bar { height: 12rpx; background: #e8edef; margin: 14rpx 0; }.bar view { height: 100%; background: #319176; }
+.actions { display: flex; flex-wrap: wrap; gap: 12rpx; margin: 26rpx 0; }.actions button { margin: 0; font-size: 24rpx; padding: 0 14rpx; }
+.list-title { display: block; font-size: 28rpx; font-weight: 600; margin: 24rpx 0; }.question { border-top: 1rpx solid #e5e7eb; padding: 24rpx 0; }.question label { display: flex; align-items: flex-start; gap: 14rpx; font-size: 28rpx; line-height: 1.7; }.question label text { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }.question button { margin-top: 12rpx; }
+.skill { display: flex; align-items: center; padding: 16rpx 0; font-size: 25rpx; }.reset { font-size: 24rpx; padding: 0 14rpx; }.picker-input { overflow-wrap: anywhere; min-height: 76rpx; height: auto; }

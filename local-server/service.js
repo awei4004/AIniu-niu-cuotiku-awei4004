@@ -6,6 +6,7 @@ const { error, requestId } = require('../miniprogram/services/image-domain');
 const { input: photoInput } = require('./vision-adapter');
 const photo = require('../miniprogram/services/photo-domain');
 const knowledge = require('../miniprogram/services/knowledge-domain');
+const studyAi = require('../miniprogram/services/study-ai');
 
 function sourceFields(value) {
   if (!value || !['math', 'chinese'].includes(value.subject)
@@ -24,6 +25,10 @@ function sourceFields(value) {
     result[key] = text;
   });
   if (value.knowledgePointIds !== undefined) Object.assign(result, knowledge.normalize(value, value.subject, { strict: true }));
+  if (value.teachingContext) {
+    result.teachingContext = studyAi.normalize(value.teachingContext);
+    if (result.teachingContext.subject !== value.subject || !result.teachingContext.allowedSkillIds.length) throw error('VALIDATION_ERROR', '出题教材范围不正确');
+  }
   return result;
 }
 

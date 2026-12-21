@@ -1,0 +1,10 @@
+<view class="page">
+  <text class="page-title">问题反馈</text>
+  <text class="notice">{{local ? '当前数据保存在本机，清理缓存或更换设备不会自动恢复；反馈也仅保存到本机。' : '当前数据和反馈保存在云端，按微信身份区分。切换环境不会自动迁移本机数据。'}}</text>
+  <text class="notice">识别时，题图或识别文字会交给配置的外部 OCR / AI 服务。请勿在反馈中填写孩子姓名、学校或联系方式。</text>
+  <text class="form-label">问题类型</text><picker range="{{categories}}" value="{{index}}" bindchange="category" disabled="{{busy}}"><view class="picker-input">{{categories[index]}}</view></picker>
+  <text class="form-label">问题描述</text><textarea class="textarea-input" maxlength="1000" value="{{message}}" bindinput="message" disabled="{{busy}}" />
+  <text wx:if="{{error}}" class="error-text">{{error}}</text>
+  <button class="primary-button" bindtap="submit" disabled="{{busy || !message}}" loading="{{busy}}">保存反馈</button>
+  <text class="notice" wx:if="{{summary}}">已保存 {{summary.count}} 条流程记录，仅含操作步骤、接口耗时和时间，不含姓名、题图或题目正文。</text>
+</view>

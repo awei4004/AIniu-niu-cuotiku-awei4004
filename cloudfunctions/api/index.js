@@ -9,14 +9,22 @@ const { createService } = require('./image-service');
 const { createService: createExportService } = require('./export-service');
 const pdfRenderer = require('./pdf-renderer');
 const { createService: createGenerationService } = require('./generation-service');
+const { createCloudService } = require('./study-cloud');
+const studyAi = require('./study-ai');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 const db = cloud.database({ throwOnNotFound: false });
 const _ = db.command;
+const study = createCloudService(db);
 const images = createService({ cloud, db, adapter: ocrAdapter });
-const exportsService = createExportService({ cloud, db, renderer: pdfRenderer });
-const generations = createGenerationService({ db, adapter: aiAdapter, getSource: getOwnedQuestion, publicMessage });
+const exportsService = createExportService({ cloud, db, renderer: pdfRenderer, study });
+const generations = createGenerationService({ db, adapter: aiAdapter, getSource: async (user, id) => {
+  const source = await getOwnedQuestion(user, id);
+  const ctx = await study.call('scope.current', { studentId: source.studentId, subject: source.subject }, user);
+  const teachingContext = studyAi.build(ctx, source);
+  return teachingContext ? { ...source, teachingContext } : source;
+}, publicMessage });
 
 exports.main = async (event = {}) => {
   const traceId = event.requestId || `trace_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -36,6 +44,7 @@ exports.main = async (event = {}) => {
 };
 
 async function dispatch(action, data, user) {
+  if (study.actions.includes(action)) return study.call(action, data, user);
   if (action === 'generation.config') return generations.status();
   if (action === 'task.get' && data.type === 'generation') return generations.getTask(user, data);
   if (exportsService.actions.includes(action) || action === 'task.get' && data.type === 'export') return exportsService.call(action, data, user);
@@ -173,7 +182,8 @@ async function deleteStudent(user, data) {
     .where({ ownerId: user._id, studentId: student._id, status: _.neq('deleted') }).count();
   const records = await db.collection('practice_records')
     .where({ ownerId: user._id, studentId: student._id }).count();
-  if (related.total > 0 || generated.total > 0 || records.total > 0) {
+  const paperRelated = await study.call('student.studyRelated', { studentId: student._id }, user);
+  if (related.total > 0 || generated.total > 0 || records.total > 0 || paperRelated) {
     throw makeError('HAS_RELATED_DATA', '该学生已有错题或复习记录，暂时不能删除');
   }
   await db.collection('students').doc(student._id).remove();
@@ -257,7 +267,7 @@ async function updateQuestion(user, data) {
     }
     const contentChanged = ['studentId', 'subject', 'questionText', 'correctAnswer', 'analysis',
       'knowledgePoints', 'difficulty', 'questionType', 'sourceFileId', 'errorReason', 'studentAnswer',
-      'chapter', 'grade', 'knowledgePointIds'].some((key) => JSON.stringify(latest[key] || '') !== JSON.stringify(fields[key] || ''));
+      'chapter', 'grade', 'knowledgePointIds', 'studyClassification', 'requiresFigure', 'figureIndependentConfirmed'].some((key) => JSON.stringify(latest[key] || '') !== JSON.stringify(fields[key] || ''));
     const version = (latest.version || 1) + (contentChanged ? 1 : 0);
     await transaction.collection('wrong_questions').doc(current._id).update({
       data: Object.assign({}, fields, { updatedAt: now, version })
@@ -452,7 +462,8 @@ async function validateQuestion(user, data, current = {}) {
     knowledgePoints: String(data.knowledgePoints || '').trim().slice(0, 500),
     difficulty,
     mastery
-  }, knowledge.normalize(data, subject, { strict: true }), await images.questionImage(user, data, current));
+  }, knowledge.normalize(data, subject, { strict: true }),
+  await study.call('classification.validate', Object.assign({}, current, data, { subject }), user), await images.questionImage(user, data, current));
 }
 
 function validateStudent(data) {
